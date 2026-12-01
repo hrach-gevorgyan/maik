@@ -17,6 +17,7 @@ import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
@@ -65,10 +66,11 @@ fun SettingsScreen(vm: ChatViewModel) {
     val scroll = rememberScrollState()
     var advancedOpen by rememberSaveable { mutableStateOf(false) }
     var licencesOpen by rememberSaveable { mutableStateOf(false) }
+    val slide = with(androidx.compose.ui.platform.LocalDensity.current) { Motion.AXIS_SLIDE.roundToPx() }
 
     AnimatedContent(
         targetState = vm.instructionsOpen,
-        transitionSpec = { if (targetState) forward() else backward() },
+        transitionSpec = { if (targetState) forward(slide) else backward(slide) },
         label = "settings"
     ) { instructions ->
         if (instructions) {
@@ -355,6 +357,7 @@ private fun ModelCard(
     val fraction = progress?.let { Stage.Downloading(it.bytes, it.total).fraction } ?: 0f
     val partial = remember(vm.storageVersion, downloading) { vm.partialBytes(model) }
     val buzz = tap()
+    val source = rememberPressSource()
 
     val action: (() -> Unit)? = when {
         downloading || !installed -> ({ vm.openDownload(model) })
@@ -373,12 +376,13 @@ private fun ModelCard(
     Column(
         Modifier
             .fillMaxWidth()
+            .pressable(source, ROW_PRESS_SCALE)
             .animateContentSize(tween(Motion.NORMAL))
             .clip(Corners.card)
             .background(scheme.surfaceVariant)
             .then(
                 if (action != null) {
-                    Modifier.clickable(onClickLabel = actionLabel, role = Role.Button) {
+                    Modifier.clickable(source, LocalIndication.current, onClickLabel = actionLabel, role = Role.Button) {
                         buzz()
                         action()
                     }
@@ -617,11 +621,13 @@ private fun SwitchRow(
 ) {
     val scheme = MaterialTheme.colorScheme
     val buzz = tap()
+    val source = rememberPressSource()
     Row(
         Modifier
             .fillMaxWidth()
             .heightIn(min = 56.dp)
-            .toggleable(value = checked, role = Role.Switch) {
+            .pressable(source, ROW_PRESS_SCALE)
+            .toggleable(value = checked, interactionSource = source, indication = LocalIndication.current, role = Role.Switch) {
                 buzz()
                 onChange(it)
             }
@@ -656,11 +662,13 @@ private fun SwitchRow(
 private fun NavRow(title: String, detail: String, onClick: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
     val buzz = tap()
+    val source = rememberPressSource()
     Row(
         Modifier
             .fillMaxWidth()
             .heightIn(min = 56.dp)
-            .clickable(role = Role.Button) {
+            .pressable(source, ROW_PRESS_SCALE)
+            .clickable(source, LocalIndication.current, role = Role.Button) {
                 buzz()
                 onClick()
             }
@@ -691,6 +699,7 @@ private fun ActionRow(
     onClick: () -> Unit
 ) {
     val buzz = tap()
+    val source = rememberPressSource()
     Text(
         title,
         style = rowTitle,
@@ -698,7 +707,8 @@ private fun ActionRow(
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 52.dp)
-            .clickable(role = Role.Button) {
+            .pressable(source, ROW_PRESS_SCALE)
+            .clickable(source, LocalIndication.current, role = Role.Button) {
                 buzz()
                 onClick()
             }
@@ -746,7 +756,10 @@ private fun ExpandHeading(title: String, open: Boolean, onToggle: () -> Unit) {
 @Composable
 private fun Modifier.expandable(open: Boolean, onToggle: () -> Unit): Modifier {
     val buzz = tap()
-    return clickable(
+    val source = rememberPressSource()
+    return pressable(source, ROW_PRESS_SCALE).clickable(
+        source,
+        LocalIndication.current,
         // TalkBack says what the tap will do, so a closed part isn't a dead end.
         onClickLabel = stringResource(if (open) R.string.settings_hide else R.string.settings_show),
         role = Role.Button

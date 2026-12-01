@@ -4,6 +4,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -297,12 +298,21 @@ private fun ConversationRow(
     val renameLabel = stringResource(R.string.list_rename)
     val deleteLabel = stringResource(R.string.list_action_delete)
     val optionsLabel = stringResource(R.string.common_options)
+    val source = rememberPressSource()
     Row(
         Modifier
             .fillMaxWidth()
             // Opaque, so the delete panel behind it only shows where the row has moved.
             .background(scheme.background)
-            .combinedClickable(onClick = onOpen, onLongClick = onLongPress, onLongClickLabel = optionsLabel)
+            // Only the contents shrink, inside the opaque ground, so the panel never peeks out.
+            .pressable(source, ROW_PRESS_SCALE)
+            .combinedClickable(
+                interactionSource = source,
+                indication = LocalIndication.current,
+                onClick = onOpen,
+                onLongClick = onLongPress,
+                onLongClickLabel = optionsLabel
+            )
             .semantics {
                 customActions = listOf(
                     CustomAccessibilityAction(pinLabel) { onPin(); true },
@@ -453,11 +463,13 @@ private fun SearchField(value: String, onValueChange: (String) -> Unit) {
         }
         if (value.isNotEmpty()) {
             val clear = stringResource(R.string.list_clear_search)
+            val clearSource = rememberPressSource()
             Box(
                 Modifier
                     .minimumInteractiveComponentSize()
+                    .pressable(clearSource)
                     .clip(Corners.pill)
-                    .clickable(role = Role.Button, onClickLabel = clear) {
+                    .clickable(clearSource, LocalIndication.current, role = Role.Button, onClickLabel = clear) {
                         onValueChange("")
                         focusManager.clearFocus()
                     }

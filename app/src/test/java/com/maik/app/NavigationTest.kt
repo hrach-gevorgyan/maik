@@ -26,4 +26,18 @@ class NavigationTest {
     fun `back from a chat goes to the list`() {
         assertEquals(Screen.List, backTarget(Screen.Chat, Screen.Chat, "c"))
     }
+
+    @Test
+    fun `screens slide back towards the list and forward into settings`() {
+        assertEquals(true, goesBack(Screen.Chat, Screen.List, toEmptyChat = false))
+        assertEquals(true, goesBack(Screen.Settings, Screen.Chat, toEmptyChat = false))
+        assertEquals(false, goesBack(Screen.Chat, Screen.Settings, toEmptyChat = false))
+        assertEquals(false, goesBack(Screen.Settings, Screen.Setup, toEmptyChat = false))
+    }
+
+    @Test
+    fun `a first download moving on to its new chat slides forward`() {
+        assertEquals(false, goesBack(Screen.Setup, Screen.Chat, toEmptyChat = true))
+        assertEquals(true, goesBack(Screen.Setup, Screen.Chat, toEmptyChat = false))
+    }
 }

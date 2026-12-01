@@ -15,10 +15,15 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -68,15 +73,18 @@ internal fun ChatScreen(vm: ChatViewModel) {
     val done = tick()
     // A soft tick when a reply lands, so you can look away while it writes.
     var wasBusy by remember { mutableStateOf(vm.busy) }
+    // Stop already buzzed as it was pressed; the tick would make it a double buzz.
+    val stoppedByHand = remember { booleanArrayOf(false) }
     val view = androidx.compose.ui.platform.LocalView.current
     val replyReady = stringResource(R.string.chat_reply_ready)
     LaunchedEffect(vm.busy) {
         if (wasBusy && !vm.busy) {
-            done()
+            if (!stoppedByHand[0]) done()
             // TalkBack users otherwise hear nothing when an answer finishes.
             @Suppress("DEPRECATION")
             view.announceForAccessibility(replyReady)
         }
+        stoppedByHand[0] = false
         wasBusy = vm.busy
     }
     val count = convo.messages.size
@@ -155,9 +163,44 @@ internal fun ChatScreen(vm: ChatViewModel) {
     // Everything already in the chat when it opened is drawn as-is; only what arrives
     // after that animates, so opening a long chat isn't a wave of movement.
     val alreadyThere = rememberSaveable(convo.id) { count }
-    LaunchedEffect(count) {
-        if (count > 0 && (lastFromUser || listState.firstVisibleItemIndex <= 1)) {
-            listState.animateScrollToItem(0)
+    // Messages that have already risen in, so one scrolled away and back stays put.
+    val risen = remember(convo.id) { HashSet<String>() }
+
+    // Whether the reader is following the bottom of the chat. Only their own scrolling
+    // turns it off; new items appearing below do not, since the list then keeps the
+    // message they were looking at in place and briefly reports not being at the bottom.
+    // A plain holder, read only when something new arrives.
+    val following = remember(convo.id) { booleanArrayOf(true) }
+    // Set while the chat itself is scrolling down, which must not count as the reader
+    // scrolling away.
+    val gliding = remember(convo.id) { booleanArrayOf(false) }
+    suspend fun glide() {
+        following[0] = true
+        gliding[0] = true
+        try {
+            listState.glideToBottom()
+        } finally {
+            gliding[0] = false
+        }
+    }
+    LaunchedEffect(listState) {
+        snapshotFlow { listState.isScrollInProgress to atBottom }.collect { (scrolling, bottom) ->
+            if (bottom) following[0] = true else if (scrolling && !gliding[0]) following[0] = false
+        }
+    }
+    // What sits at the very bottom: when it changes, something new has arrived there.
+    val bottomKey: Any? = when {
+        hasFooter(vm, convo) -> "footer"
+        vm.stoppedForHeat -> "heat"
+        (vm.busy && vm.generatingId == convo.id) || vm.askWhenLoaded == convo.id -> "live"
+        else -> convo.messages.lastOrNull()?.at
+    }
+    val seenCount = remember(convo.id) { intArrayOf(count) }
+    LaunchedEffect(count, bottomKey) {
+        val sent = lastFromUser && count > seenCount[0]
+        seenCount[0] = count
+        if (count > 0 && (sent || following[0])) {
+            glide()
         }
     }
 
@@ -266,7 +309,8 @@ internal fun ChatScreen(vm: ChatViewModel) {
             if (mine || queued) {
                 item(key = "live", contentType = 1) {
                     Column(Modifier.animateItem(placementSpec = null, fadeOutSpec = null)) {
-                        val text = rememberSmoothReveal(if (mine) vm.streaming else "", gpu = vm.useGpu)
+                        val revealed = rememberSmoothReveal(if (mine) vm.streaming else "", gpu = vm.useGpu, fade = true)
+                        val text = revealed.text
                         SideEffect {
                             handoff.shown = text.length
                             handoff.armed = true
@@ -285,7 +329,7 @@ internal fun ChatScreen(vm: ChatViewModel) {
                                 if (waiting) {
                                     Thinking(startingModel = if (queued) vm.modelFor(convo).label else null)
                                 } else {
-                                    Bubble(Message(text, fromUser = false))
+                                    Bubble(Message(text, fromUser = false), fade = revealed.fade)
                                 }
                             }
                         }
@@ -317,13 +361,16 @@ internal fun ChatScreen(vm: ChatViewModel) {
                         }
                         val body = @Composable {
                             Column {
-                                val shownText = if (revealFrom >= 0) rememberSmoothReveal(msg.text, vm.useGpu, revealFrom) else msg.text
+                                // It keeps fading in its last words too, until it has caught up.
+                                val revealed = if (revealFrom >= 0) rememberSmoothReveal(msg.text, vm.useGpu, revealFrom, fade = true) else null
+                                val shownText = revealed?.text ?: msg.text
                                 // The newest reply keeps the live slot's minimum height, so a
                                 // one-line answer is the same size saved as it was streaming.
                                 Box(if (newest && !msg.fromUser) Modifier.heightIn(min = 40.dp) else Modifier) {
                                     Bubble(
                                         if (shownText.length == msg.text.length) msg else msg.copy(text = shownText),
                                         onLongPress = { menuFor = index },
+                                        fade = revealed?.fade ?: emptyList(),
                                         match = when {
                                             !searching || index !in matches -> Match.None
                                             index == currentMatch -> Match.Current
@@ -351,7 +398,11 @@ internal fun ChatScreen(vm: ChatViewModel) {
                         // A reply has just been on screen as the live bubble; fading it in
                         // again when it is saved made it blink. Only your own new messages
                         // rise in.
-                        if (index >= alreadyThere && msg.fromUser) AppearsIn { body() } else body()
+                        if (msg.fromUser) {
+                            // Played once per message: scrolled away and back, it is simply there.
+                            val rise = remember { index >= alreadyThere && risen.add(keys[index]) }
+                            AppearsIn(play = rise) { body() }
+                        } else body()
                     }
                 }
             }
@@ -379,7 +430,9 @@ internal fun ChatScreen(vm: ChatViewModel) {
                 .align(Alignment.BottomCenter)
                 .padding(bottom = 8.dp)
         ) {
-            JumpToLatest { scope.launch { listState.animateScrollToItem(0) } }
+            JumpToLatest {
+                scope.launch { glide() }
+            }
         }
         }
 
@@ -540,6 +593,7 @@ internal fun ChatScreen(vm: ChatViewModel) {
             },
             onStop = {
                 buzz()
+                stoppedByHand[0] = true
                 vm.stop()
             }
         )
@@ -588,11 +642,14 @@ private fun LatestReplyActions(vm: ChatViewModel, msg: Message, reader: ReadAlou
 private fun JumpToLatest(onClick: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
     val label = stringResource(R.string.chat_jump_to_latest)
+    val source = rememberPressSource()
     Box(
         Modifier
             .size(48.dp)
+            .pressable(source)
+            .clip(Corners.pill)
             .semantics { contentDescription = label }
-            .clickable(role = Role.Button, onClick = onClick),
+            .clickable(source, LocalIndication.current, role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
         Box(
@@ -694,5 +751,23 @@ private fun messageActions(
                 vm.deleteMessage(index, msg.at)
             })
         }
+    }
+}
+
+/**
+ * Down to the newest message with a soft spring rather than a jump. The list is laid
+ * out bottom-up, so the bottom is item 0 at offset 0. When that item is already on
+ * screen the exact distance is known and a gentle spring covers it; from further up,
+ * the list's own animated scroll finds its way there.
+ */
+internal suspend fun LazyListState.glideToBottom() {
+    if (!canScrollBackward) return
+    if (firstVisibleItemIndex == 0) {
+        animateScrollBy(
+            -firstVisibleItemScrollOffset.toFloat(),
+            spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow)
+        )
+    } else {
+        animateScrollToItem(0)
     }
 }

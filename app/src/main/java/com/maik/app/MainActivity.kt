@@ -4,12 +4,22 @@ import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
-import androidx.activity.compose.BackHandler
+import androidx.activity.BackEventCompat
+import androidx.activity.compose.PredictiveBackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.SeekableTransitionState
+import androidx.compose.animation.core.rememberTransition
+import androidx.compose.ui.platform.LocalDensity
+import com.maik.app.ui.theme.LocalReducedMotion
+import com.maik.app.ui.theme.Motion
+import com.maik.app.ui.theme.animationsOff
+import com.maik.app.ui.theme.predictiveBack
+import kotlinx.coroutines.launch
+import kotlin.coroutines.cancellation.CancellationException
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -77,11 +87,66 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 internal fun Root(vm: ChatViewModel = viewModel()) {
+    val reducedMotion = remember { animationsOff() }
     MaikTheme(vm.themeMode) {
-      CompositionLocalProvider(LocalHaptics provides vm.hapticsEnabled) {
+      CompositionLocalProvider(
+          LocalHaptics provides vm.hapticsEnabled,
+          LocalReducedMotion provides reducedMotion
+      ) {
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-            // Back always means "up one level", never "leave the app mid-chat".
-            BackHandler(enabled = vm.screen != Screen.List) { vm.back() }
+            // The screens run on a seekable transition so the back gesture can drive it
+            // by hand: while the finger is down the screen underneath is already drawn,
+            // and letting go plays the rest of the same movement.
+            val screens = remember { SeekableTransitionState(vm.screen) }
+            val transition = rememberTransition(screens, label = "screen")
+            // Set while a back swipe is previewing, so the preview gets its own,
+            // finger-driven look instead of the shared-axis one.
+            var swiping by remember { mutableStateOf(false) }
+            var fromLeftEdge by remember { mutableStateOf(true) }
+            val scope = rememberCoroutineScope()
+            LaunchedEffect(vm.screen) {
+                if (screens.currentState != vm.screen || screens.targetState != vm.screen) {
+                    screens.animateTo(vm.screen)
+                }
+                swiping = false
+            }
+
+            // Back always means "up one level", never "leave the app mid-chat". Search
+            // and Instructions register their own handlers further down the tree, which
+            // take precedence, and dialogs handle Back in their own windows.
+            PredictiveBackHandler(enabled = vm.screen != Screen.List) { gesture ->
+                val from = vm.screen
+                val to = vm.backDestination()
+                val preview = to != null && to != from && !reducedMotion
+                try {
+                    gesture.collect { event ->
+                        if (preview) {
+                            if (!swiping) {
+                                fromLeftEdge = event.swipeEdge == BackEventCompat.EDGE_LEFT
+                                swiping = true
+                            }
+                            screens.seekTo(event.progress, targetState = to)
+                        }
+                    }
+                    // Let go: the same step Back always took. The screen change then
+                    // finishes the transition from wherever the finger left it.
+                    vm.back()
+                    if (preview && vm.screen == from) {
+                        // Back stayed put after all (state changed mid-swipe).
+                        screens.animateTo(from)
+                        swiping = false
+                    }
+                } catch (cancelled: CancellationException) {
+                    // Swiped back the way it came: the screen settles where it was.
+                    if (preview) {
+                        scope.launch {
+                            screens.animateTo(from)
+                            swiping = false
+                        }
+                    }
+                    throw cancelled
+                }
+            }
 
             Box(
                 Modifier
@@ -95,12 +160,15 @@ internal fun Root(vm: ChatViewModel = viewModel()) {
                 // On a wide screen — landscape, a tablet, split view — a chat that runs
                 // the full width is unreadable. Text keeps a comfortable measure and
                 // sits in the middle instead.
-                AnimatedContent(
-                    targetState = vm.screen,
+                val slide = with(LocalDensity.current) { Motion.AXIS_SLIDE.roundToPx() }
+                transition.AnimatedContent(
                     transitionSpec = {
-                        if (targetState == Screen.List) backward() else forward()
-                    },
-                    label = "screen"
+                        when {
+                            swiping -> predictiveBack(slide, fromLeftEdge)
+                            goesBack(initialState, targetState, vm.current?.messages.isNullOrEmpty()) -> backward(slide)
+                            else -> forward(slide)
+                        }
+                    }
                 ) { screen ->
                     when (screen) {
                         Screen.List -> ConversationListScreen(vm)

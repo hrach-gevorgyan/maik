@@ -1,6 +1,7 @@
 package com.maik.app.ui.components
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
@@ -15,6 +16,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.maik.app.ui.theme.muted
 import com.maik.app.ui.theme.tap
+import com.maik.app.ui.theme.ROW_PRESS_SCALE
+import com.maik.app.ui.theme.pressable
+import com.maik.app.ui.theme.rememberPressSource
 
 /** One line in an [ActionSheet]. [destructive] paints it in the error colour. */
 @androidx.compose.runtime.Immutable
@@ -66,11 +70,13 @@ fun ActionSheet(
                 Spacer(Modifier.height(6.dp))
             }
             actions.forEach { action ->
+                val source = rememberPressSource()
                 Row(
                     Modifier
                         .fillMaxWidth()
                         .heightIn(min = 56.dp)
-                        .clickable {
+                        .pressable(source, ROW_PRESS_SCALE)
+                        .clickable(source, LocalIndication.current) {
                             buzz()
                             action.onClick()
                         }

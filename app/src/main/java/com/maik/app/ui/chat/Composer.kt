@@ -10,6 +10,7 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -90,14 +91,16 @@ internal fun Composer(
     ) {
         if (onAttach != null) {
             val attachLabel = stringResource(R.string.photo_add)
+            val attachSource = rememberPressSource()
             Box(
                 Modifier
                     .size(48.dp)
+                    .pressable(attachSource)
                     .clip(Corners.pill)
                     .semantics { contentDescription = attachLabel }
                     // Still tappable when dimmed, to say why: a control that silently
                     // does nothing looks broken.
-                    .clickable(role = Role.Button, onClick = if (attachEnabled) onAttach else onAttachUnavailable),
+                    .clickable(attachSource, LocalIndication.current, role = Role.Button, onClick = if (attachEnabled) onAttach else onAttachUnavailable),
                 contentAlignment = Alignment.Center
             ) {
                 Box(Modifier.alpha(if (attachEnabled) 1f else 0.38f)) { Plus(scheme.onSurfaceVariant) }
@@ -169,13 +172,15 @@ private fun LengthChip(short: Boolean, onToggle: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
     val buzz = tap()
     val switchLabel = stringResource(R.string.chat_switch_length)
+    val source = rememberPressSource()
     // 32 dp to look at, inside the box's 48 dp line so it is as easy to hit as the rest.
     Box(Modifier.height(48.dp), contentAlignment = Alignment.Center) {
         Row(
             Modifier
+                .pressable(source)
                 .height(32.dp)
                 .clip(Corners.pill)
-                .clickable(role = Role.Button, onClickLabel = switchLabel) {
+                .clickable(source, LocalIndication.current, role = Role.Button, onClickLabel = switchLabel) {
                     buzz()
                     onToggle()
                 }

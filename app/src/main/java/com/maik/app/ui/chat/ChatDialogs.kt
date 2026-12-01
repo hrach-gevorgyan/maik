@@ -3,6 +3,7 @@ package com.maik.app.ui.chat
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -26,6 +27,9 @@ import com.maik.app.ui.components.MaikDialog
 import com.maik.app.ui.components.fileSize
 import com.maik.app.ui.theme.Corners
 import com.maik.app.ui.theme.muted
+import com.maik.app.ui.theme.ROW_PRESS_SCALE
+import com.maik.app.ui.theme.pressable
+import com.maik.app.ui.theme.rememberPressSource
 
 /**
  * Switches which model answers in this chat. Models that are not downloaded are
@@ -48,11 +52,13 @@ internal fun ModelPicker(
         Column {
             Models.ALL.forEach { model ->
                 val selected = model.id == current.id
+                val source = rememberPressSource()
                 Row(
                     Modifier
                         .fillMaxWidth()
+                        .pressable(source, ROW_PRESS_SCALE)
                         .clip(Corners.small)
-                        .selectable(selected = selected, role = Role.RadioButton) { onPick(model) }
+                        .selectable(selected = selected, interactionSource = source, indication = LocalIndication.current, role = Role.RadioButton) { onPick(model) }
                         .padding(vertical = 12.dp, horizontal = 6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {

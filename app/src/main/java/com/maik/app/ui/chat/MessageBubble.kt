@@ -40,7 +40,12 @@ import com.maik.app.ui.theme.*
  * narrow, tall column that was tiring to read on a phone.
  */
 @Composable
-internal fun Bubble(msg: Message, onLongPress: (() -> Unit)? = null, match: Match = Match.None) {
+internal fun Bubble(
+    msg: Message,
+    onLongPress: (() -> Unit)? = null,
+    match: Match = Match.None,
+    fade: List<FadeSpan> = emptyList()
+) {
     val scheme = MaterialTheme.colorScheme
     val buzz = tap()
     val optionsLabel = stringResource(R.string.chat_message_options)
@@ -127,7 +132,7 @@ internal fun Bubble(msg: Message, onLongPress: (() -> Unit)? = null, match: Matc
                 if (!reply) {
                     Text(msg.text, style = MaterialTheme.typography.bodyLarge, color = fg)
                 } else {
-                    MarkdownText(msg.text, fg)
+                    MarkdownText(msg.text, fg, fade = fade)
                 }
             }
         }

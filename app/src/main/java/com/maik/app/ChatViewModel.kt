@@ -485,6 +485,19 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
         instructionsOpen = false
     }
 
+    /**
+     * The screen [back] would land on, or null when it would stay on this one (closing
+     * a dialog or Instructions). The back gesture uses it to show that screen underneath
+     * while the finger is still down; it must agree with [back].
+     */
+    fun backDestination(): Screen? = when {
+        pendingSwitch != null -> null
+        screen == Screen.List -> null
+        screen == Screen.Settings && instructionsOpen -> null
+        screen == Screen.Setup && setupOpenedFromSettings -> Screen.Settings
+        else -> backTarget(screen, returnTo, currentId)
+    }
+
     /** One step back. Instructions returns to the settings scroll first. */
     fun back() {
         when {

@@ -8,6 +8,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -43,6 +44,7 @@ import androidx.compose.ui.unit.dp
 import com.maik.app.ui.theme.Corners
 import com.maik.app.ui.theme.Motion
 import com.maik.app.ui.theme.muted
+import com.maik.app.ui.theme.pressable
 import com.maik.app.ui.theme.rememberPressSource
 import com.maik.app.ui.theme.tap
 import kotlinx.coroutines.launch
@@ -64,6 +66,7 @@ fun TextAction(
     onClickLabel: String? = null
 ) {
     val buzz = tap()
+    val source = rememberPressSource()
     val shape = if (outlined) Corners.pill else Corners.small
     Text(
         label,
@@ -71,9 +74,10 @@ fun TextAction(
         color = color,
         modifier = modifier
             .minimumInteractiveComponentSize()
+            .pressable(source)
             .clip(shape)
             .then(if (outlined) Modifier.border(1.dp, MaterialTheme.colorScheme.outline, shape) else Modifier)
-            .clickable(role = Role.Button, onClickLabel = onClickLabel) {
+            .clickable(source, LocalIndication.current, role = Role.Button, onClickLabel = onClickLabel) {
                 buzz()
                 onClick()
             }
@@ -93,14 +97,16 @@ fun TextAction(
 fun Chip(label: String, onClick: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
     val buzz = tap()
+    val source = rememberPressSource()
     // 36 dp to look at, 48 dp to hit: the extra height is layout space around it.
     Box(
         Modifier
             .minimumInteractiveComponentSize()
+            .pressable(source)
             .height(36.dp)
             .clip(Corners.pill)
             .background(scheme.surfaceVariant)
-            .clickable(role = Role.Button) {
+            .clickable(source, LocalIndication.current, role = Role.Button) {
                 buzz()
                 onClick()
             }
@@ -134,6 +140,7 @@ fun IconAction(
     Box(
         modifier
             .size(48.dp)
+            .pressable(source)
             .semantics { contentDescription = description }
             .clickable(interactionSource = source, indication = null, role = Role.Button) {
                 buzz()

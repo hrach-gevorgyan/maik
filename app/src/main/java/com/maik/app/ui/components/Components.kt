@@ -4,6 +4,7 @@ import androidx.compose.animation.core.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.MaterialTheme
@@ -27,46 +28,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.maik.app.R
 import com.maik.app.ui.theme.*
-
-/**
- * Three dots while an answer is on its way. A plain capsule, not a bubble with a
- * tail: replies are drawn without a box, so there is no bubble for it to stand in for.
- */
-@Composable
-fun TypingDots() {
-    val t = rememberInfiniteTransition(label = "dots")
-    Row(
-        Modifier
-            .clip(Corners.pill)
-            .background(MaterialTheme.colorScheme.surfaceVariant)
-            .padding(horizontal = 18.dp, vertical = 16.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        repeat(3) { i ->
-            val a = t.animateFloat(
-                initialValue = 0.25f,
-                targetValue = 1f,
-                animationSpec = infiniteRepeatable(
-                    keyframes {
-                        durationMillis = 1200
-                        0.25f at 0
-                        0.25f at i * 150
-                        1f at i * 150 + 300 using FastOutSlowInEasing
-                        0.25f at i * 150 + 650
-                    }
-                ),
-                label = "d$i"
-            )
-            Box(
-                Modifier
-                    .size(7.dp)
-                    .graphicsLayer { alpha = a.value }
-                    .background(MaterialTheme.colorScheme.onSurfaceVariant, Corners.pill)
-            )
-        }
-    }
-}
 
 /* ================= shared ================= */
 
@@ -108,12 +69,14 @@ fun TopBar(
         verticalAlignment = Alignment.CenterVertically
     ) {
         if (onBack != null) {
+            val backSource = rememberPressSource()
             Box(
                 Modifier
                     .size(48.dp)
+                    .pressable(backSource)
                     .clip(Corners.pill)
                     .semantics { contentDescription = back }
-                    .clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onBack),
+                    .clickable(backSource, LocalIndication.current, role = androidx.compose.ui.semantics.Role.Button, onClick = onBack),
                 contentAlignment = Alignment.Center
             ) { ChevronLeft(MaterialTheme.colorScheme.onBackground) }
         } else {

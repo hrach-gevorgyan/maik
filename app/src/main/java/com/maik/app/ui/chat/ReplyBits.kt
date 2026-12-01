@@ -2,6 +2,7 @@ package com.maik.app.ui.chat
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -9,7 +10,10 @@ import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
@@ -19,6 +23,19 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -32,7 +49,10 @@ import com.maik.app.Stage
 import com.maik.app.data.Conversation
 import com.maik.app.ui.components.*
 import com.maik.app.ui.theme.Corners
+import com.maik.app.ui.theme.LocalReducedMotion
 import com.maik.app.ui.theme.muted
+import com.maik.app.ui.theme.pressable
+import com.maik.app.ui.theme.rememberPressSource
 import kotlinx.coroutines.flow.first
 
 /**
@@ -100,7 +120,11 @@ internal fun StoppedNote() {
 
 /**
  * The wait before the first word. On the Smart model it can be several seconds, and
- * three dots alone looked frozen; a word and a counter say it is working.
+ * three dots alone looked frozen; a word and a counter say it is working, and a soft
+ * light passing over the words says it is still alive without bouncing about.
+ *
+ * It sits on the line where the first words will appear, so they take its place
+ * rather than arriving beside it.
  */
 @Composable
 internal fun Thinking(startingModel: String?) {
@@ -115,14 +139,58 @@ internal fun Thinking(startingModel: String?) {
     // One fixed description for screen readers; the ticking counter is for the eyes.
     // A live region here made TalkBack read the time aloud every second.
     val answering = stringResource(R.string.chat_maik_is_answering)
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier.clearAndSetSemantics { contentDescription = answering }
+    val lineHeight = with(LocalDensity.current) { MaterialTheme.typography.bodyLarge.lineHeight.toDp() }
+    Box(
+        Modifier
+            .clearAndSetSemantics { contentDescription = answering }
+            // The reply's own top padding and first line, so nothing shifts at the swap.
+            .padding(vertical = 2.dp)
+            .heightIn(min = lineHeight),
+        contentAlignment = Alignment.CenterStart
     ) {
-        TypingDots()
-        Spacer(Modifier.width(12.dp))
-        Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.muted)
+        Text(
+            label,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.muted,
+            modifier = Modifier.shimmer(MaterialTheme.colorScheme.onBackground)
+        )
     }
+}
+
+/**
+ * A band of [highlight] sweeping across whatever this draws, about once every 1.2 s.
+ * Only the drawing is redone each frame, never layout or composition, and the
+ * animation belongs to this composable, so it stops the moment the words leave the
+ * screen. With animations turned off the words simply stay still.
+ */
+@Composable
+private fun Modifier.shimmer(highlight: Color): Modifier {
+    if (LocalReducedMotion.current) return this
+    val sweep = rememberInfiniteTransition(label = "shimmer").animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(1200, easing = LinearEasing), RepeatMode.Restart),
+        label = "sweep"
+    )
+    return this
+        // Drawn offscreen so the band lands only on the letters, not the space between.
+        .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+        .drawWithContent {
+            drawContent()
+            val band = size.width * 0.45f
+            // From fully off the left edge to fully off the right.
+            val centre = -band + (size.width + band * 2) * sweep.value
+            drawRect(
+                brush = Brush.horizontalGradient(
+                    0f to Color.Transparent,
+                    0.5f to highlight.copy(alpha = 0.55f),
+                    1f to Color.Transparent,
+                    startX = centre - band,
+                    endX = centre + band
+                ),
+                blendMode = BlendMode.SrcAtop
+            )
+        }
 }
 
 /**
@@ -156,15 +224,17 @@ internal fun LengthHint(short: Boolean, canRedo: Boolean, onRedo: () -> Unit) {
 @Composable
 internal fun ModelChip(label: String, enabled: Boolean, onClick: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
+    val source = rememberPressSource()
     Row(
         Modifier
             .minimumInteractiveComponentSize()
+            .pressable(source)
             // Half strength while an answer is being written, when it can't be changed.
             .alpha(if (enabled) 1f else 0.5f)
             .height(32.dp)
             .clip(Corners.pill)
             .background(scheme.surfaceVariant)
-            .clickable(enabled = enabled, role = Role.Button, onClickLabel = stringResource(R.string.chat_change_model), onClick = onClick)
+            .clickable(source, LocalIndication.current, enabled = enabled, role = Role.Button, onClickLabel = stringResource(R.string.chat_change_model), onClick = onClick)
             .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -234,20 +304,32 @@ internal fun ContextNotice(dropped: Int) {
  * the extra frames don't show up as stutter.
  *
  * [startAt] lets the saved reply pick up where the live one had got to, so the last
- * words keep flowing instead of appearing all at once when the reply is saved. Once
- * caught up it stops asking for frames until there is more text.
+ * words keep flowing instead of appearing all at once when the reply is saved.
+ *
+ * With [fade], each stretch of newly revealed text also comes up from transparent
+ * over [FADE_NANOS] instead of popping in, so the end of the reply reads as a soft
+ * wave. The fade is published on the same frames as the text, so it costs no extra
+ * recomposition while streaming, and it lives only in the last few characters.
+ *
+ * Once caught up, and once the last characters have finished fading, it stops asking
+ * for frames until there is more text.
  */
 @Composable
-internal fun rememberSmoothReveal(target: String, gpu: Boolean, startAt: Int = 0): String {
+internal fun rememberSmoothReveal(target: String, gpu: Boolean, startAt: Int = 0, fade: Boolean = false): Revealed {
     val latest by rememberUpdatedState(target)
     var shown by remember { mutableIntStateOf(startAt) }
+    var fading by remember { mutableStateOf(emptyList<FadeSpan>()) }
     val gap = if (gpu) GPU_FRAME_GAP_NANOS else FRAME_GAP_NANOS
-    LaunchedEffect(gap) {
+    val fades = fade && !LocalReducedMotion.current
+    LaunchedEffect(gap, fades) {
         var carry = 0f
         var lastFrame = 0L
         var lastPublish = 0L
+        // Each step of text that is still fading in: where it starts and ends, and when
+        // it appeared. At most a handful, since each lasts only [FADE_NANOS].
+        val steps = ArrayDeque<FadeStep>()
         while (true) {
-            if (shown == latest.length) {
+            if (shown == latest.length && steps.isEmpty()) {
                 snapshotFlow { latest.length }.first { it != shown }
                 lastFrame = 0L
             }
@@ -255,26 +337,56 @@ internal fun rememberSmoothReveal(target: String, gpu: Boolean, startAt: Int = 0
                 val seconds = if (lastFrame == 0L) 0f else (now - lastFrame) / 1_000_000_000f
                 lastFrame = now
                 val backlog = latest.length - shown
-                when {
+                if (backlog < 0) {
                     // Text replaced by something shorter (a new reply): start from it.
-                    backlog < 0 -> shown = latest.length
-                    backlog > 0 -> {
-                        carry += maxOf(MIN_CHARS_PER_SECOND, backlog / CATCH_UP_SECONDS) * seconds
-                        if (now - lastPublish >= gap && carry >= 1f) {
-                            val step = carry.toInt()
-                            carry -= step
-                            shown = minOf(latest.length, shown + step)
-                            lastPublish = now
-                        }
-                    }
+                    shown = latest.length
+                    steps.clear()
+                    fading = emptyList()
+                    return@withFrameNanos
                 }
+                if (backlog > 0) {
+                    carry += maxOf(MIN_CHARS_PER_SECOND, backlog / CATCH_UP_SECONDS) * seconds
+                }
+                if (now - lastPublish < gap) return@withFrameNanos
+                var published = false
+                if (backlog > 0 && carry >= 1f) {
+                    val step = carry.toInt()
+                    carry -= step
+                    val from = shown
+                    shown = minOf(latest.length, shown + step)
+                    if (fades) steps.addLast(FadeStep(from, shown, now))
+                    published = true
+                }
+                if (fades && (steps.isNotEmpty() || fading.isNotEmpty())) {
+                    while (steps.isNotEmpty() && now - steps.first().at >= FADE_NANOS) steps.removeFirst()
+                    fading = steps.map { FadeSpan(it.from, it.to, fadeAlpha(now - it.at)) }
+                    published = true
+                }
+                if (published) lastPublish = now
             }
         }
     }
-    return latest.take(shown.coerceAtMost(latest.length))
+    return Revealed(latest.take(shown.coerceAtMost(latest.length)), fading)
+}
+
+/** The revealed text and the part of its end that is still fading in. */
+@Immutable
+internal class Revealed(val text: String, val fade: List<FadeSpan>)
+
+private class FadeStep(val from: Int, val to: Int, val at: Long)
+
+/**
+ * Opacity for text this many nanoseconds after it appeared, eased so it lifts quickly
+ * and settles, and rounded to sixteenths so near-identical frames produce identical
+ * styling.
+ */
+private fun fadeAlpha(age: Long): Float {
+    val t = (age.toFloat() / FADE_NANOS).coerceIn(0f, 1f)
+    return (LinearOutSlowInEasing.transform(t) * 16f).toInt() / 16f
 }
 
 private const val MIN_CHARS_PER_SECOND = 45f
 private const val CATCH_UP_SECONDS = 0.35f
 private const val FRAME_GAP_NANOS = 33_000_000L
 private const val GPU_FRAME_GAP_NANOS = 50_000_000L
+private const val FADE_NANOS = 150_000_000L

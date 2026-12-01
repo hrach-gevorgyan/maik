@@ -23,6 +23,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.progressSemantics
 import androidx.compose.foundation.rememberScrollState
@@ -277,15 +278,17 @@ private fun ModelCard(model: ModelSpec, selected: Boolean, onPhone: Boolean, fit
     val edge by animateColorAsState(
         if (selected) scheme.primary else Color.Transparent, tween(Motion.NORMAL), label = "cardEdge"
     )
+    val source = rememberPressSource()
     Row(
         Modifier
             .fillMaxWidth()
+            .pressable(source, ROW_PRESS_SCALE)
             .clip(Corners.card)
             .background(scheme.surfaceVariant)
             .border(1.5.dp, edge, Corners.card)
             // A model that may not fit can still be picked: the memory figure is
             // guidance, and the person may know better. It is only never picked for them.
-            .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
+            .selectable(selected = selected, interactionSource = source, indication = LocalIndication.current, role = Role.RadioButton, onClick = onClick)
             .padding(16.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
