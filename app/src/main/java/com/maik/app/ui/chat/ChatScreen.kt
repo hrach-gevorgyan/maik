@@ -38,7 +38,8 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.ui.graphics.Color
@@ -240,12 +241,13 @@ internal fun ChatScreen(vm: ChatViewModel) {
                             }
                         } else {
                             NextSteps(
-                                onShorter = { vm.send(context.getString(R.string.chat_step_shorter_prompt)) },
-                                onMore = { vm.send(context.getString(R.string.chat_step_more_prompt)) },
+                                onShorter = { vm.send(context.getString(R.string.chat_step_shorter_prompt), withPhoto = false) },
+                                onMore = { vm.send(context.getString(R.string.chat_step_more_prompt), withPhoto = false) },
                                 // The language is the user's to name, so this fills the box
                                 // and waits rather than guessing.
                                 onTranslate = {
-                                    input = context.getString(R.string.chat_step_translate_prefix)
+                                    // Never over what you were already typing.
+                                    if (input.isBlank()) input = context.getString(R.string.chat_step_translate_prefix)
                                     scope.launch { focusAfterFirstFrame(composerFocus) }
                                 }
                             )
@@ -272,10 +274,12 @@ internal fun ChatScreen(vm: ChatViewModel) {
             // Also shown for a question queued while the model starts, so it never sits
             // there looking ignored.
             val queued = vm.askWhenLoaded == convo.id
-            if (vm.busy || queued) {
+            // Only the chat the reply belongs to shows it.
+            val mine = vm.busy && vm.generatingId == convo.id
+            if (mine || queued) {
                 item(key = "live", contentType = 1) {
                     Box(Modifier.animateItem(placementSpec = null, fadeOutSpec = null)) {
-                        val text = if (vm.busy) vm.streaming else ""
+                        val text = if (mine) vm.streaming else ""
                         // The dots hand over to the first words instead of blinking out.
                         AnimatedContent(
                             targetState = text.isEmpty(),
@@ -502,7 +506,7 @@ internal fun ChatScreen(vm: ChatViewModel) {
                 onPick = {
                     // A model that is not here yet opens its download, rather than
                     // switching the chat to something that cannot answer.
-                    if (it.id in vm.installedModels()) vm.setModelForCurrentChat(it) else vm.openDownload(it)
+                    if (it.id in vm.installedModels()) vm.setModelForCurrentChat(it) else vm.downloadForCurrentChat(it)
                     pickingModel = false
                 },
                 onDismiss = { pickingModel = false }
@@ -518,7 +522,9 @@ internal fun ChatScreen(vm: ChatViewModel) {
         Composer(
             value = input,
             onValueChange = { input = it },
-            busy = vm.busy,
+            // A waiting question counts as busy: Stop cancels it, and a second
+            // question cannot be stacked behind it.
+            busy = vm.busy || vm.askWhenLoaded == convo.id,
             // A question typed while the model starts can be sent; it is asked the
             // moment the model is ready.
             ready = vm.stage is Stage.Ready || vm.stage is Stage.Loading,
@@ -724,6 +730,7 @@ private fun AnswerLengthToggle(short: Boolean, onToggle: () -> Unit) {
             Modifier
                 .clip(Corners.pill)
                 .background(scheme.surfaceVariant)
+                .selectableGroup()
                 .padding(3.dp)
         ) {
             listOf(true to R.string.style_short, false to R.string.style_detailed).forEach { (isShort, label) ->
@@ -956,8 +963,10 @@ private fun ActionText(label: String, onClick: () -> Unit) {
  */
 @Composable
 private fun Thinking(startingModel: String?) {
-    var seconds by remember { mutableIntStateOf(0) }
-    LaunchedEffect(Unit) {
+    // Restarts when a queued question stops waiting for the model and starts being
+    // answered, so the counter measures thinking, not loading.
+    var seconds by remember(startingModel == null) { mutableIntStateOf(0) }
+    LaunchedEffect(startingModel == null) {
         // Only while this is on screen, once a second: cheap, and it stops by itself.
         while (true) {
             delay(1000)
@@ -969,9 +978,12 @@ private fun Thinking(startingModel: String?) {
         seconds >= 2 -> stringResource(R.string.chat_thinking_seconds, seconds)
         else -> stringResource(R.string.chat_thinking)
     }
+    // One fixed description for screen readers; the ticking counter is for the eyes.
+    // A live region here made TalkBack read the time aloud every second.
+    val answering = stringResource(R.string.chat_maik_is_answering)
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier.semantics(mergeDescendants = true) { liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite }
+        modifier = Modifier.clearAndSetSemantics { contentDescription = answering }
     ) {
         TypingDots()
         Spacer(Modifier.width(12.dp))

@@ -7,6 +7,33 @@ when maik gains something, the last one when something gets fixed.
 
 ---
 
+## 3.3.0 — 2 December 2026
+
+**A new face.** Every screen redone, with ideas from Google AI Edge Gallery,
+PocketPal and Off Grid.
+
+**Chat.** Answers fill the width like the big apps, instead of sitting in a narrow
+grey box. Copy, Read aloud and Retry sit under each answer. While maik thinks you see
+"Thinking… 6s" instead of three silent dots. You can ask while the model is still
+starting — the question waits and is answered as soon as it's ready. After an answer,
+one tap asks for it shorter, in more detail, or translated. A new-chat button lives
+in the chat, the keyboard opens on a new chat, and empty chats no longer pile up in
+the list. Answers come back in the language you write in.
+
+**Smart and Fast.** The two models are called what they are. A chip at the top shows
+which one answers, and switching explains each in a line.
+
+**First run.** Pick Smart or Fast on one screen, press one button, see time left, and
+land straight in a chat when it's done. One question about mobile data, no extra
+pop-ups.
+
+**Settings.** One page instead of six. Technical switches moved under Advanced.
+
+**Fewer words.** Every message in the app is now a few plain words, without idioms or
+hardware terms.
+
+---
+
 ## 3.2.0 — 2 December 2026
 
 **Two models, cooler phone.**

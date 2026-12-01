@@ -413,7 +413,44 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
         // A running download owns the target until it ends.
         if (stage is Stage.Downloading) return
         target = model
-        if (store.isReady(model)) startChatWith(model) else startDownload()
+        if (store.isReady(model)) modelArrived(model) else startDownload()
+    }
+
+    /** The chat whose model picker asked for this download, to switch once it lands. */
+    private var pinChatAfterDownload: String? = null
+
+    /** Opens the download for a model the open chat wants to switch to. */
+    fun downloadForCurrentChat(model: ModelSpec) {
+        pinChatAfterDownload = currentId
+        openDownload(model)
+    }
+
+    /**
+     * A model is on the phone and the download screen is done with it. Go back to
+     * wherever the download was started from: a first run lands in a new chat; a
+     * download started from a chat returns to that chat (switching it, if its picker
+     * asked); one started from Settings returns to Settings. Only the first run makes
+     * it the model for new chats — elsewhere that is the user's choice, not a side
+     * effect of a download.
+     */
+    private fun modelArrived(model: ModelSpec) {
+        val pin = pinChatAfterDownload
+        pinChatAfterDownload = null
+        storageVersion++
+        when {
+            setupOpenedFromSettings -> {
+                setupOpenedFromSettings = false
+                screen = Screen.Settings
+            }
+
+            returnTo == Screen.Chat && current != null -> {
+                screen = Screen.Chat
+                if (pin != null && pin == currentId) setModelForCurrentChat(model)
+                else ensureEngineFor(modelFor(current))
+            }
+
+            else -> startChatWith(model)
+        }
     }
 
     /** A new chat with this model, which loads while the chat opens. */
@@ -481,6 +518,9 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun open(id: String) {
+        // Leaving a chat cancels its waiting question, as it stops a running reply:
+        // otherwise the answer would stream into whichever chat is open by then.
+        if (askWhenLoaded != null && askWhenLoaded != id) askWhenLoaded = null
         if (id != currentId) dropIfEmpty(currentId)
         stoppedForHeat = false
         if (busy && id != generatingId) stop()
@@ -528,6 +568,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
     fun newChat() {
         // Already in an empty chat: that is the new chat.
         if (screen == Screen.Chat && current?.messages?.isEmpty() == true) return
+        askWhenLoaded = null
         dropIfEmpty(currentId)
         stoppedForHeat = false
         if (busy) stop()
@@ -562,6 +603,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
     fun deleteMessage(index: Int, at: Long) {
         val convo = current ?: return
         if (busy || convo.messages.getOrNull(index)?.at != at) return
+        if (askWhenLoaded == convo.id) askWhenLoaded = null
         // Your message and the reply it got go together; a reply with no question above it
         // would confuse both you and the model.
         val removeUpTo = if (convo.messages[index].fromUser) {
@@ -583,6 +625,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
         val convo = current ?: return
         val clean = text.trim()
         if (busy || clean.isEmpty() || convo.messages.getOrNull(index)?.at != at) return
+        if (askWhenLoaded == convo.id) askWhenLoaded = null
         if (!convo.messages[index].fromUser) return
         val kept = convo.messages.take(index) + convo.messages[index].copy(text = clean)
         replace(convo.id) {
@@ -818,9 +861,9 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                 stage = next
                 when (effect) {
                     Effect.None -> Unit
-                    // Finished on the download screen: no "ready" stop, straight into a
-                    // new chat, whose status strip shows the model loading.
-                    Effect.OpenChat -> startChatWith(target)
+                    // Finished on the download screen: no "ready" stop. Straight on to
+                    // where the download was started from; see modelArrived.
+                    Effect.OpenChat -> modelArrived(target)
 
                     // A download finishing in the background is only loaded if the open chat
                     // is waiting for it; otherwise it would evict the model in use.
@@ -936,12 +979,18 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
 
     /* ---------- generation ---------- */
 
-    fun send(text: String) {
-        val photo = pendingPhoto
+    /**
+     * Sends a message. [withPhoto] is false for the one-tap follow-ups ("Shorter"),
+     * which are about the last answer: a photo attached for the next question must
+     * wait for that question, not ride along with "Make that shorter".
+     */
+    fun send(text: String, withPhoto: Boolean = true) {
+        val photo = pendingPhoto.takeIf { withPhoto }
         val prompt = text.trim().ifEmpty { if (photo != null) text(R.string.photo_default_question) else "" }
         val convo = current ?: return
-        if (prompt.isEmpty() || busy) return
-        pendingPhoto = null
+        // One question at a time, including one still waiting for the model.
+        if (prompt.isEmpty() || busy || askWhenLoaded != null) return
+        if (photo != null) pendingPhoto = null
 
         val isFirst = convo.messages.isEmpty()
         replace(convo.id) {
@@ -983,6 +1032,9 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun generate(conversationId: String, freshSession: Boolean) {
         val convo = conversations.firstOrNull { it.id == conversationId } ?: return
+        // There must be a question to answer. A queued one can be deleted before the
+        // model is ready, and the last message would then be a reply — or nothing.
+        if (convo.messages.lastOrNull()?.fromUser != true) return
         val model = modelFor(convo)
         // The engine is handed back when the phone is short of memory, so "ready" and
         // "loaded" can disagree by the time the next question arrives. Load it again
@@ -1093,6 +1145,11 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
      * answer again on a cancelled conversation, so the next turn rebuilds it from the chat.
      */
     fun stop() {
+        // A question still waiting for the model is cancelled like a running reply.
+        if (askWhenLoaded != null) {
+            askWhenLoaded = null
+            if (!busy) return
+        }
         if (!busy) return
         val conversationId = generatingId ?: currentId ?: return
         val partial = liveReply.toString().trim()
