@@ -11,7 +11,18 @@
     <string name="chat_continue_download">Continue download</string>
     <string name="chat_copied">Copied</string>
     <string name="chat_copy">Copy</string>
-    <string name="chat_history_unreadable">maik can\'t read your saved chats, so it won\'t save over them. Restart maik — nothing new is kept until you do.</string>
+    <string name="chat_retry">Retry</string>
+    <string name="chat_stopped">Stopped</string>
+    <string name="chat_thinking">Thinking…</string>
+    <string name="chat_thinking_seconds">Thinking… %1$ds</string>
+    <string name="chat_starting_model">Starting %1$s…</string>
+    <string name="chat_step_shorter">Shorter</string>
+    <string name="chat_step_more">More detail</string>
+    <string name="chat_step_translate">Translate</string>
+    <string name="chat_step_shorter_prompt">Make that shorter.</string>
+    <string name="chat_step_more_prompt">Explain that in more detail.</string>
+    <string name="chat_step_translate_prefix">"Translate your last answer into "</string>
+    <string name="chat_history_unreadable">Can\'t read saved chats. Restart maik.</string>
     <string name="chat_could_not_save">Couldn\'t save this chat — the phone may be out of storage.</string>
     <string name="chat_delete_message">Delete message</string>
     <string name="chat_download">Download</string>
@@ -19,21 +30,20 @@
     <string name="chat_downloading">Downloading %1$s · %2$d%%</string>
     <string name="chat_edit_and_send_again">Edit and send again</string>
     <string name="chat_edit_your_message">Edit your message</string>
-    <string name="chat_everything_after_this_message_will">Everything after this message will be replaced by a new answer.</string>
-    <string name="chat_everything_here_stays_on_this">Everything here stays on this phone. You can start as soon as %1$s is ready.</string>
-    <string name="chat_is_loaded_right_now_switching">%1$s is loaded right now. Switching reloads the model, which takes a moment.</string>
+    <string name="chat_everything_after_this_message_will">Later messages will be replaced.</string>
+    <string name="chat_everything_here_stays_on_this">Private. Works offline.</string>
+    <string name="chat_is_loaded_right_now_switching">Switching takes a few seconds.</string>
     <string name="chat_isn_t_on_this_phone">%1$s isn\'t on this phone.</string>
     <string name="chat_jump_to_latest">Jump to latest</string>
     <string name="chat_keep">Keep %1$s</string>
     <string name="chat_loading">Loading %1$s</string>
     <string name="chat_maik_is_answering">maik is answering…</string>
     <string name="chat_maik_s_reply">maik\'s reply</string>
-    <string name="chat_maik_stopped_early_because_the">maik stopped early because the phone was getting hot. Ask again in a moment, or turn off \"Keep the phone cool\" in Settings.</string>
+    <string name="chat_maik_stopped_early_because_the">Stopped: the phone got too hot. Try again soon.</string>
     <string name="chat_mb">%1$s</string>
     <string name="chat_message_options">Message options</string>
     <string name="chat_press_and_hold_to_select">Press and hold to select</string>
-    <string name="chat_regenerate">Regenerate</string>
-    <string name="chat_running_on_this_phone_nothing">Running %1$s on this phone. Nothing you type leaves it.</string>
+    <string name="chat_running_on_this_phone_nothing">Private. Works offline.</string>
     <string name="chat_s"> · %1$ss</string>
     <string name="chat_select_text">Select text</string>
     <string name="chat_send">Send</string>
@@ -42,7 +52,7 @@
     <string name="chat_switch_to">Switch to %1$s</string>
     <string name="chat_this_chat_used">This chat used %1$s</string>
     <string name="chat_try_again">Try again</string>
-    <string name="chat_use_cpu_instead">Use the processor instead</string>
+    <string name="chat_use_cpu_instead">Try safe mode</string>
     <string name="chat_view">View</string>
     <string name="chat_waiting_for_the_model">Waiting for the model…</string>
     <string name="chat_your_message">Your message</string>
@@ -52,8 +62,7 @@
     <string name="list_delete">Delete</string>
     <string name="list_delete_this_chat">Delete this chat?</string>
     <string name="list_new_chat">New chat</string>
-    <string name="list_no_conversations_yet_everything_you">No conversations yet.
-Everything you start stays on this phone.</string>
+    <string name="list_no_conversations_yet_everything_you">No chats yet.</string>
     <string name="list_nothing_matches">Nothing matches \"%1$s\"</string>
     <string name="list_pin">PIN</string>
     <string name="list_pin_to_top">Pin to top</string>
@@ -166,7 +175,7 @@ Everything you start stays on this phone.</string>
     <string name="chat_new_chat_title">New chat</string>
     <string name="model_still_downloading">%1$s is still downloading. Wait for it, or cancel it first.</string>
     <string name="model_file_damaged">The %1$s file is damaged. Downloading it again should fix this.</string>
-    <string name="model_not_enough_memory">There isn\'t enough free memory to load %1$s. Close other apps, or pick a smaller model.</string>
+    <string name="model_not_enough_memory">Not enough memory for %1$s. Close other apps or use Fast.</string>
     <string name="model_could_not_be_loaded">%1$s could not be loaded.</string>
     <string name="model_not_loaded_yet">%1$s isn\'t loaded yet.</string>
     <string name="model_blurb_gemma_e4b">Best answers. Slower, and needs 8 GB of memory.</string>
@@ -226,7 +235,7 @@ Everything you start stays on this phone.</string>
         <item quantity="one">Your one conversation, permanently. There is no backup — that\'s the point.</item>
         <item quantity="other">All %1$d conversations, permanently. There is no backup — that\'s the point.</item>
     </plurals>
-    <string name="chat_too_hot_to_start">The phone is too hot to answer right now. Give it a minute to cool down, then try again.</string>
+    <string name="chat_too_hot_to_start">Phone too hot. Wait a minute, then retry.</string>
     <string name="download_verifying">Checking the file…</string>
     <string name="download_disk_full">The phone ran out of space. Free some up, then retry to continue from where it stopped.</string>
     <string name="setup_verifying_title">Checking the download</string>
@@ -244,15 +253,15 @@ Everything you start stays on this phone.</string>
         <item quantity="one">%1$dd</item>
         <item quantity="other">%1$dd</item>
     </plurals>
-    <string name="chat_gpu_crashed">maik closed while starting on the graphics chip last time, so it\'s using the processor now.</string>
-    <string name="model_crashed_last_time">maik closed while loading %1$s last time — the phone may not have enough free memory. Close other apps and try again, or choose a smaller model.</string>
+    <string name="chat_gpu_crashed">Switched to safe mode after a crash.</string>
+    <string name="model_crashed_last_time">%1$s didn\'t start last time: low memory. Close apps or use Fast.</string>
     <string name="chat_reply_failed">maik couldn\'t finish that answer. Try again.</string>
     <string name="chat_get_an_answer">Get an answer</string>
     <string name="chat_continue">Continue</string>
     <string name="chat_continue_prompt">Please continue.</string>
     <string name="chat_heat_dismiss">Dismiss</string>
     <string name="chat_hint_needs_model">Download a model to start</string>
-    <string name="chat_hint_broken">Something went wrong — see above</string>
+    <string name="chat_hint_broken">Can\'t start the model</string>
     <string name="chat_writing">Writing…</string>
     <string name="download_finished_title">%1$s is ready</string>
     <string name="download_finished_body">Tap to start chatting.</string>
@@ -273,10 +282,10 @@ Everything you start stays on this phone.</string>
     <string name="starter_summarise_prefix">"Summarise this in a few lines: "</string>
     <string name="starter_message">Write a message</string>
     <string name="starter_message_prefix">"Write a short, friendly message that says: "</string>
-    <string name="style_short">Short answers</string>
-    <string name="style_detailed">Detailed answers</string>
-    <string name="style_toggle_hint">Switch answer length</string>
+    <string name="style_short">Short</string>
+    <string name="style_detailed">Long</string>
     <string name="style_short_instruction">Keep it tight: no preamble, no summary of the question, no padding.</string>
+    <string name="style_language_instruction">Reply in the language the user writes in.</string>
     <string name="style_detailed_instruction">Explain your reasoning and give detail where it helps.</string>
     <string name="shortcut_new_chat_short">New chat</string>
     <string name="shortcut_new_chat_long">Start a new chat</string>
@@ -305,7 +314,7 @@ Everything you start stays on this phone.</string>
     <string name="voice_unavailable">Voice typing isn\'t available on this phone.</string>
     <string name="voice_read_aloud">Read aloud</string>
     <string name="voice_stop_reading">Stop reading</string>
-    <string name="voice_no_speech_engine">Read aloud needs a text-to-speech voice. You can add one in Android\'s settings.</string>
+    <string name="voice_no_speech_engine">No voice installed. Add one in Android settings.</string>
     <string name="photo_add">Add a photo</string>
     <string name="photo_take">Take a photo</string>
     <string name="photo_choose">Choose a photo</string>

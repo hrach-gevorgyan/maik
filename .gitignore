@@ -28,3 +28,6 @@ keystore.properties
 # OS cruft
 .DS_Store
 Thumbs.db
+
+# Temporary worktrees used by helper agents.
+.claude/worktrees/

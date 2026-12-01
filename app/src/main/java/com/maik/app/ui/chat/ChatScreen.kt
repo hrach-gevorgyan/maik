@@ -97,6 +97,10 @@ internal fun ChatScreen(vm: ChatViewModel) {
     val count = convo.messages.size
     var pickingModel by remember { mutableStateOf(false) }
     val composerFocus = remember { FocusRequester() }
+    // A new chat exists to be typed in: keyboard up straight away.
+    LaunchedEffect(convo.id) {
+        if (convo.messages.isEmpty()) focusAfterFirstFrame(composerFocus)
+    }
     val reader = rememberReadAloud()
     // Voice typing through the phone's own recogniser, which works offline where its
     // language pack is installed. Whatever it heard goes into the message box to check.
@@ -189,17 +193,17 @@ internal fun ChatScreen(vm: ChatViewModel) {
                         Magnifier(MaterialTheme.colorScheme.onBackground)
                     }
                 }
-                // Tapping the model name swaps which one answers in this chat.
-                Text(
-                    vm.modelFor(convo).label,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
-                    modifier = Modifier
-                        .heightIn(min = 48.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .clickable(enabled = !vm.busy, onClickLabel = stringResource(R.string.chat_change_model)) { pickingModel = true }
-                        .padding(horizontal = 10.dp, vertical = 14.dp)
+                // Which model answers here, as a chip that looks like what it is: a
+                // control. It was faint 11 sp text that nobody found.
+                ModelChip(
+                    label = vm.modelFor(convo).label,
+                    enabled = !vm.busy,
+                    onClick = { pickingModel = true }
                 )
+                // A new question without backing out to the list first.
+                MaikIconButton(description = stringResource(R.string.list_new_chat), onClick = vm::newChat) {
+                    Plus(MaterialTheme.colorScheme.onBackground)
+                }
             }
         )
 
@@ -208,10 +212,10 @@ internal fun ChatScreen(vm: ChatViewModel) {
         LaunchedEffect(currentMatch, searching) {
             val target = currentMatch ?: return@LaunchedEffect
             if (!searching) return@LaunchedEffect
-            val last = convo.messages.lastOrNull()
-            val above = (if (!vm.busy && last != null && vm.stage is Stage.Ready) 1 else 0) +
+            // Items drawn below the newest message, which the index has to step over.
+            val above = (if (hasFooter(vm, convo)) 1 else 0) +
                 (if (vm.stoppedForHeat) 1 else 0) +
-                (if (vm.busy) 1 else 0)
+                (if (vm.busy || vm.askWhenLoaded == convo.id) 1 else 0)
             listState.animateScrollToItem(above + (convo.messages.lastIndex - target))
         }
 
@@ -225,33 +229,26 @@ internal fun ChatScreen(vm: ChatViewModel) {
         ) {
             // Items are listed newest first, because the list is drawn bottom-up.
             val last = convo.messages.lastOrNull()
-            if (!vm.busy && last != null && vm.stage is Stage.Ready) {
-                item(key = "again", contentType = 3) {
+            if (hasFooter(vm, convo)) {
+                item(key = "footer", contentType = 3) {
                     Box(Modifier.animateItem(fadeInSpec = tween(Motion.NORMAL, delayMillis = 120), placementSpec = null)) {
-                        when {
-                            last.fromUser -> QuietAction(stringResource(R.string.chat_get_an_answer)) {
+                        if (last?.fromUser == true) {
+                            // Asked but never answered, e.g. Android closed maik meanwhile.
+                            QuietAction(stringResource(R.string.chat_get_an_answer)) {
                                 buzz()
                                 vm.answerLast()
                             }
-
-                            last.truncated && !last.isError -> Row(
-                                Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally)
-                            ) {
-                                QuietAction(stringResource(R.string.chat_continue), fill = false) {
-                                    buzz()
-                                    vm.continueReply()
+                        } else {
+                            NextSteps(
+                                onShorter = { vm.send(context.getString(R.string.chat_step_shorter_prompt)) },
+                                onMore = { vm.send(context.getString(R.string.chat_step_more_prompt)) },
+                                // The language is the user's to name, so this fills the box
+                                // and waits rather than guessing.
+                                onTranslate = {
+                                    input = context.getString(R.string.chat_step_translate_prefix)
+                                    scope.launch { focusAfterFirstFrame(composerFocus) }
                                 }
-                                QuietAction(stringResource(R.string.chat_regenerate), fill = false) {
-                                    buzz()
-                                    vm.regenerate()
-                                }
-                            }
-
-                            else -> QuietAction(if (last.isError) stringResource(R.string.chat_try_again) else stringResource(R.string.chat_regenerate)) {
-                                buzz()
-                                vm.regenerate()
-                            }
+                            )
                         }
                     }
                 }
@@ -261,27 +258,24 @@ internal fun ChatScreen(vm: ChatViewModel) {
             // bottom, and goes away when tapped.
             if (vm.stoppedForHeat) {
                 item(key = "heat") {
-                    Box(
-                        Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .clickable(role = Role.Button, onClickLabel = stringResource(R.string.chat_heat_dismiss)) {
-                                vm.dismissHeatNotice()
-                            }
-                            .padding(vertical = 8.dp)
-                    ) {
-                        ContextNotice(stringResource(R.string.chat_maik_stopped_early_because_the))
-                    }
+                    NoticeCard(
+                        text = stringResource(R.string.chat_maik_stopped_early_because_the),
+                        dismissLabel = stringResource(R.string.chat_heat_dismiss),
+                        onDismiss = vm::dismissHeatNotice
+                    )
                 }
             }
 
             // The live reply has no timestamp yet, so it keeps a key of its own. Neither
             // it nor the finished message animates in or out — fade and placement specs
             // are off on both — so the handover is still a silent swap in the same slot.
-            if (vm.busy) {
+            // Also shown for a question queued while the model starts, so it never sits
+            // there looking ignored.
+            val queued = vm.askWhenLoaded == convo.id
+            if (vm.busy || queued) {
                 item(key = "live", contentType = 1) {
                     Box(Modifier.animateItem(placementSpec = null, fadeOutSpec = null)) {
-                        val text = vm.streaming
+                        val text = if (vm.busy) vm.streaming else ""
                         // The dots hand over to the first words instead of blinking out.
                         AnimatedContent(
                             targetState = text.isEmpty(),
@@ -291,8 +285,7 @@ internal fun ChatScreen(vm: ChatViewModel) {
                             label = "live"
                         ) { waiting ->
                             if (waiting) {
-                                val answering = stringResource(R.string.chat_maik_is_answering)
-                                Box(Modifier.semantics { contentDescription = answering }) { TypingDots() }
+                                Thinking(startingModel = if (queued) vm.modelFor(convo).label else null)
                             } else {
                                 Bubble(Message(text, fromUser = false))
                             }
@@ -321,6 +314,32 @@ internal fun ChatScreen(vm: ChatViewModel) {
                                     }
                                 )
                                 if (vm.debugMode && msg.stats != null) SpeedLine(msg.stats)
+                                if (!msg.fromUser) {
+                                    val newest = index == convo.messages.lastIndex
+                                    val canAct = newest && !vm.busy && vm.stage is Stage.Ready
+                                    if (msg.isError) {
+                                        if (canAct) ActionText(stringResource(R.string.chat_try_again)) { vm.regenerate() }
+                                    } else {
+                                        val reading = reader.speakingAt == msg.at
+                                        ReplyActions(
+                                            reading = reading,
+                                            canRetry = canAct,
+                                            canContinue = canAct && msg.truncated,
+                                            stopped = msg.stopped,
+                                            onCopy = {
+                                                copyToClipboard(context, msg.text)
+                                            },
+                                            onRead = {
+                                                if (reading) reader.stop()
+                                                else reader.speak(msg.at, msg.text) {
+                                                    toast(context, context.getString(R.string.voice_no_speech_engine), long = true)
+                                                }
+                                            },
+                                            onRetry = vm::regenerate,
+                                            onContinue = vm::continueReply
+                                        )
+                                    }
+                                }
                             }
                         }
                         // A reply has just been on screen as the live bubble; fading it in
@@ -481,7 +500,9 @@ internal fun ChatScreen(vm: ChatViewModel) {
                 current = vm.modelFor(convo),
                 installed = vm.installedModels(),
                 onPick = {
-                    vm.setModelForCurrentChat(it)
+                    // A model that is not here yet opens its download, rather than
+                    // switching the chat to something that cannot answer.
+                    if (it.id in vm.installedModels()) vm.setModelForCurrentChat(it) else vm.openDownload(it)
                     pickingModel = false
                 },
                 onDismiss = { pickingModel = false }
@@ -498,10 +519,12 @@ internal fun ChatScreen(vm: ChatViewModel) {
             value = input,
             onValueChange = { input = it },
             busy = vm.busy,
-            ready = vm.stage is Stage.Ready,
+            // A question typed while the model starts can be sent; it is asked the
+            // moment the model is ready.
+            ready = vm.stage is Stage.Ready || vm.stage is Stage.Loading,
             focusRequester = composerFocus,
             photo = vm.pendingPhoto,
-            onAttach = if (vm.canSeePhotos && vm.stage is Stage.Ready) ({ choosingPhoto = true }) else null,
+            onAttach = if (vm.canSeePhotos && (vm.stage is Stage.Ready || vm.stage is Stage.Loading)) ({ choosingPhoto = true }) else null,
             onRemovePhoto = vm::removePendingPhoto,
             onVoice = {
                 val intent = android.content.Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
@@ -692,28 +715,36 @@ private fun StarterChip(label: String, onClick: () -> Unit) {
 /** Short or detailed replies, one tap to switch; it applies from the next message. */
 @Composable
 private fun AnswerLengthToggle(short: Boolean, onToggle: () -> Unit) {
+    // Both choices are shown, the current one filled. A single line of green text
+    // showed the state, not what tapping would do, and read as a caption.
     val scheme = MaterialTheme.colorScheme
     val buzz = tap()
-    val hint = stringResource(R.string.style_toggle_hint)
-    Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp), horizontalArrangement = Arrangement.Start) {
-        AnimatedContent(
-            targetState = short,
-            transitionSpec = { fadeIn(tween(Motion.NORMAL)) togetherWith fadeOut(tween(Motion.QUICK)) },
-            label = "answerLength"
-        ) { isShort ->
-            Text(
-                stringResource(if (isShort) R.string.style_short else R.string.style_detailed),
-                style = MaterialTheme.typography.labelSmall,
-                color = scheme.primary,
-                modifier = Modifier
-                    .minimumInteractiveComponentSize()
-                    .clip(CircleShape)
-                    .clickable(role = Role.Switch, onClickLabel = hint) {
-                        buzz()
-                        onToggle()
-                    }
-                    .padding(horizontal = 10.dp, vertical = 6.dp)
-            )
+    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.Start) {
+        Row(
+            Modifier
+                .clip(Corners.pill)
+                .background(scheme.surfaceVariant)
+                .padding(3.dp)
+        ) {
+            listOf(true to R.string.style_short, false to R.string.style_detailed).forEach { (isShort, label) ->
+                val selected = isShort == short
+                Text(
+                    stringResource(label),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = if (selected) scheme.onPrimary else scheme.muted,
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .clip(Corners.pill)
+                        .background(if (selected) scheme.primary else Color.Transparent)
+                        .selectable(selected = selected, role = Role.RadioButton) {
+                            if (!selected) {
+                                buzz()
+                                onToggle()
+                            }
+                        }
+                        .padding(horizontal = 14.dp, vertical = 4.dp)
+                )
+            }
         }
     }
 }
@@ -766,7 +797,7 @@ private fun ModelPicker(
                     Row(
                         Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
+                            .clip(Corners.small)
                             .selectable(selected = selected, role = Role.RadioButton) { onPick(model) }
                             .padding(vertical = 12.dp, horizontal = 6.dp),
                         verticalAlignment = Alignment.CenterVertically
@@ -780,15 +811,22 @@ private fun ModelPicker(
                                 )
                         )
                         Spacer(Modifier.width(12.dp))
-                        Text(
-                            model.label,
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = scheme.onSurface
-                        )
-                        Spacer(Modifier.weight(1f))
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                model.label,
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = scheme.onSurface
+                            )
+                            Text(
+                                stringResource(model.blurbRes),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = scheme.muted
+                            )
+                        }
+                        Spacer(Modifier.width(12.dp))
                         Text(
                             if (model.id in installed) stringResource(R.string.chat_model_on_phone) else stringResource(R.string.chat_mb, fileSize(model.approxBytes)),
-                            style = MaterialTheme.typography.labelSmall,
+                            style = MaterialTheme.typography.bodySmall,
                             color = if (model.id in installed) scheme.primary
                             else scheme.muted
                         )
@@ -801,6 +839,175 @@ private fun ModelPicker(
                 Text(stringResource(R.string.chat_close), color = scheme.onSurfaceVariant)
             }
         }
+    )
+}
+
+/**
+ * Whether the bottom of the chat shows something under the newest message: "Get an
+ * answer" for an unanswered question, or follow-up chips after a good reply.
+ */
+private fun hasFooter(vm: ChatViewModel, convo: Conversation): Boolean {
+    val last = convo.messages.lastOrNull() ?: return false
+    if (vm.busy || vm.askWhenLoaded == convo.id || vm.stage !is Stage.Ready) return false
+    return last.fromUser || !last.isError
+}
+
+/** A notice that can be dismissed, with a visible close button rather than a hidden tap. */
+@Composable
+private fun NoticeCard(text: String, dismissLabel: String, onDismiss: () -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(Corners.card)
+            .background(scheme.surfaceVariant)
+            .padding(start = 16.dp, top = 4.dp, bottom = 4.dp, end = 4.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text,
+            style = MaterialTheme.typography.bodySmall,
+            color = scheme.onSurfaceVariant,
+            modifier = Modifier.weight(1f).padding(vertical = 8.dp)
+        )
+        MaikIconButton(description = dismissLabel, onClick = onDismiss) {
+            Text("×", style = MaterialTheme.typography.titleMedium, color = scheme.muted)
+        }
+    }
+}
+
+/** The model answering this chat, as a tappable chip: "Smart ▾". */
+@Composable
+private fun ModelChip(label: String, enabled: Boolean, onClick: () -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    Row(
+        Modifier
+            .minimumInteractiveComponentSize()
+            .clip(Corners.pill)
+            .background(scheme.surfaceVariant)
+            .clickable(enabled = enabled, role = Role.Button, onClickLabel = stringResource(R.string.chat_change_model), onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(label, style = MaterialTheme.typography.labelLarge, color = scheme.onSurface)
+        Spacer(Modifier.width(4.dp))
+        Box(Modifier.size(12.dp), contentAlignment = Alignment.Center) {
+            ChevronVertical(scheme.muted, up = false)
+        }
+    }
+}
+
+/**
+ * Copy, read aloud and try again, under a finished reply. These lived only in a
+ * long-press sheet nothing on screen hinted at; every big chat app puts them here.
+ */
+@Composable
+private fun ReplyActions(
+    reading: Boolean,
+    canRetry: Boolean,
+    canContinue: Boolean,
+    stopped: Boolean,
+    onCopy: () -> Unit,
+    onRead: () -> Unit,
+    onRetry: () -> Unit,
+    onContinue: () -> Unit
+) {
+    Row(
+        Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        ActionText(stringResource(R.string.chat_copy), onCopy)
+        ActionText(stringResource(if (reading) R.string.voice_stop_reading else R.string.voice_read_aloud), onRead)
+        if (canRetry) ActionText(stringResource(R.string.chat_retry), onRetry)
+        if (canContinue) ActionText(stringResource(R.string.chat_continue), onContinue)
+        if (stopped) {
+            Spacer(Modifier.weight(1f))
+            Text(
+                stringResource(R.string.chat_stopped),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.muted
+            )
+        }
+    }
+}
+
+@Composable
+private fun ActionText(label: String, onClick: () -> Unit) {
+    val buzz = tap()
+    Text(
+        label,
+        style = MaterialTheme.typography.labelLarge,
+        color = MaterialTheme.colorScheme.muted,
+        modifier = Modifier
+            .minimumInteractiveComponentSize()
+            .clip(Corners.small)
+            .clickable(role = Role.Button) {
+                buzz()
+                onClick()
+            }
+            .padding(horizontal = 8.dp, vertical = 6.dp)
+    )
+}
+
+/**
+ * The wait before the first word. On the Smart model it can be several seconds, and
+ * three dots alone looked frozen; a word and a counter say it is working.
+ */
+@Composable
+private fun Thinking(startingModel: String?) {
+    var seconds by remember { mutableIntStateOf(0) }
+    LaunchedEffect(Unit) {
+        // Only while this is on screen, once a second: cheap, and it stops by itself.
+        while (true) {
+            delay(1000)
+            seconds++
+        }
+    }
+    val label = when {
+        startingModel != null -> stringResource(R.string.chat_starting_model, startingModel)
+        seconds >= 2 -> stringResource(R.string.chat_thinking_seconds, seconds)
+        else -> stringResource(R.string.chat_thinking)
+    }
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.semantics(mergeDescendants = true) { liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite }
+    ) {
+        TypingDots()
+        Spacer(Modifier.width(12.dp))
+        Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.muted)
+    }
+}
+
+/**
+ * One-tap follow-ups after the latest reply. Typing on a phone is slow, and these
+ * three cover most second questions. Fixed, so they cost nothing to show.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun NextSteps(onShorter: () -> Unit, onMore: () -> Unit, onTranslate: () -> Unit) {
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        StepChip(stringResource(R.string.chat_step_shorter), onShorter)
+        StepChip(stringResource(R.string.chat_step_more), onMore)
+        StepChip(stringResource(R.string.chat_step_translate), onTranslate)
+    }
+}
+
+@Composable
+private fun StepChip(label: String, onClick: () -> Unit) {
+    Text(
+        label,
+        style = MaterialTheme.typography.labelLarge,
+        color = MaterialTheme.colorScheme.onSurface,
+        modifier = Modifier
+            .minimumInteractiveComponentSize()
+            .clip(Corners.pill)
+            .border(1.dp, MaterialTheme.colorScheme.outline, Corners.pill)
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 8.dp)
     )
 }
 

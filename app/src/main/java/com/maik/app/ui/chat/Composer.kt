@@ -79,9 +79,9 @@ internal fun Composer(
         Box(
             Modifier
                 .weight(1f)
-                .clip(RoundedCornerShape(24.dp))
+                .clip(Corners.card)
                 .background(scheme.surface)
-                .border(1.dp, scheme.outline, RoundedCornerShape(24.dp))
+                .border(1.dp, scheme.outline, Corners.card)
                 .padding(horizontal = 18.dp, vertical = 14.dp)
         ) {
             if (value.isEmpty()) {

@@ -36,24 +36,34 @@ import com.maik.app.data.*
 import com.maik.app.engine.*
 import com.maik.app.ui.theme.*
 
+/**
+ * One message.
+ *
+ * Your messages are bubbles; maik's replies are plain text across the full width, the
+ * way the big chat apps lay out answers. A long answer in a grey 330 dp box became a
+ * narrow, tall column that was tiring to read on a phone.
+ */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun Bubble(msg: Message, onLongPress: (() -> Unit)? = null, match: Match = Match.None) {
     val scheme = MaterialTheme.colorScheme
     val buzz = tap()
     val optionsLabel = stringResource(R.string.chat_message_options)
-    val ring = if (msg.fromUser) scheme.onBackground else scheme.primary
+    val reply = !msg.fromUser && !msg.isError
 
     val bg = when {
         msg.isError -> scheme.error.copy(alpha = 0.12f)
         msg.fromUser -> scheme.primary
-        else -> scheme.surfaceVariant
+        // A reply has no box, except to show it is the search result being pointed at.
+        match == Match.Current -> scheme.surfaceVariant
+        else -> Color.Transparent
     }
     val fg = when {
         msg.isError -> scheme.error
         msg.fromUser -> scheme.onPrimary
-        else -> scheme.onSurfaceVariant
+        else -> scheme.onBackground
     }
+    val shape = bubbleShape(msg)
 
     Row(
         Modifier.fillMaxWidth(),
@@ -61,21 +71,18 @@ internal fun Bubble(msg: Message, onLongPress: (() -> Unit)? = null, match: Matc
     ) {
         Box(
             Modifier
-                // No size animation: the live reply grows every publish, and a 110 ms
-                // resize restarted every 60 ms kept the whole list redrawing at the
-                // screen's refresh rate for as long as the reply ran.
-                .widthIn(max = 330.dp)
-                .clip(
-                    if (msg.fromUser) RoundedCornerShape(20.dp, 20.dp, 6.dp, 20.dp)
-                    else RoundedCornerShape(20.dp, 20.dp, 20.dp, 6.dp)
-                )
+                // No size animation: the live reply grows every publish, and a resize
+                // animation restarted on each one kept the list redrawing every frame.
+                .then(if (reply) Modifier.fillMaxWidth() else Modifier.widthIn(max = 300.dp))
+                .clip(shape)
                 .background(bg)
                 .then(
-                    when (match) {
-                        Match.None -> Modifier
-                        // Your bubbles are already the accent colour, so their outline is ink.
-                        Match.Other -> Modifier.border(1.5.dp, ring.copy(alpha = 0.45f), bubbleShape(msg))
-                        Match.Current -> Modifier.border(2.5.dp, ring, bubbleShape(msg))
+                    when {
+                        match == Match.None -> Modifier
+                        msg.fromUser && match == Match.Current -> Modifier.border(2.5.dp, scheme.onBackground, shape)
+                        msg.fromUser -> Modifier.border(1.5.dp, scheme.onBackground.copy(alpha = 0.45f), shape)
+                        match == Match.Other -> Modifier.border(1.dp, scheme.outline, shape)
+                        else -> Modifier
                     }
                 )
                 // Long press only: a tap does nothing, so TalkBack must not offer one.
@@ -95,7 +102,10 @@ internal fun Bubble(msg: Message, onLongPress: (() -> Unit)? = null, match: Matc
                             }
                         }
                 )
-                .padding(horizontal = 16.dp, vertical = 12.dp)
+                .padding(
+                    horizontal = if (reply && match == Match.None) 0.dp else 16.dp,
+                    vertical = if (reply && match == Match.None) 2.dp else 12.dp
+                )
         ) {
             Column {
                 msg.imagePath?.let {
@@ -103,7 +113,7 @@ internal fun Bubble(msg: Message, onLongPress: (() -> Unit)? = null, match: Matc
                     Spacer(Modifier.height(8.dp))
                 }
                 // What the user typed is literal; only replies are marked up.
-                if (msg.fromUser || msg.isError) {
+                if (!reply) {
                     Text(msg.text, style = MaterialTheme.typography.bodyLarge, color = fg)
                 } else {
                     MarkdownText(msg.text, fg)
@@ -116,9 +126,9 @@ internal fun Bubble(msg: Message, onLongPress: (() -> Unit)? = null, match: Matc
 /** How a bubble relates to the search in progress. */
 enum class Match { None, Other, Current }
 
+/** Your bubbles keep a small corner on the side they come from; replies are plain. */
 private fun bubbleShape(msg: Message) =
-    if (msg.fromUser) RoundedCornerShape(20.dp, 20.dp, 6.dp, 20.dp)
-    else RoundedCornerShape(20.dp, 20.dp, 20.dp, 6.dp)
+    if (msg.fromUser) RoundedCornerShape(18.dp, 18.dp, 6.dp, 18.dp) else Corners.card
 
 /** The full message, selectable word by word, for copying part of an answer. */
 @OptIn(ExperimentalMaterial3Api::class)

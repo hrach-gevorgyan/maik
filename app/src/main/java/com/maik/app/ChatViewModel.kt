@@ -210,6 +210,13 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
     /** The whole reply so far, including tokens not yet published to [streaming]. */
     private var liveReply = StringBuffer()
 
+    /**
+     * A chat whose question is waiting for the model to finish loading. The chat shows
+     * it as "starting" rather than leaving the question sitting there unanswered.
+     */
+    var askWhenLoaded by mutableStateOf<String?>(null)
+        private set
+
     /** The chat the running reply belongs to, which is not always the one on screen. */
     var generatingId by mutableStateOf<String?>(null)
         private set
@@ -352,8 +359,20 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
     /* ---------- navigation ---------- */
 
     fun openList() {
+        dropIfEmpty(currentId)
         screen = Screen.List
         currentId = null
+    }
+
+    /**
+     * A chat opened and left without a word in it is not a conversation. Without this,
+     * every "New chat" tapped and backed out of left a blank row in the list for good.
+     */
+    private fun dropIfEmpty(id: String?) {
+        val convo = conversations.firstOrNull { it.id == id } ?: return
+        if (convo.messages.isNotEmpty() || id == generatingId || id == askWhenLoaded) return
+        conversations.remove(convo)
+        persist()
     }
 
     /** Brings the download into view, e.g. when returning from its notification. */
@@ -450,6 +469,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun open(id: String) {
+        if (id != currentId) dropIfEmpty(currentId)
         stoppedForHeat = false
         if (busy && id != generatingId) stop()
         val convo = conversations.firstOrNull { it.id == id } ?: return
@@ -494,6 +514,9 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun newChat() {
+        // Already in an empty chat: that is the new chat.
+        if (screen == Screen.Chat && current?.messages?.isEmpty() == true) return
+        dropIfEmpty(currentId)
         stoppedForHeat = false
         if (busy) stop()
         val model = preferred()
@@ -840,7 +863,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    private fun loadEngine(model: ModelSpec, force: Boolean = false, thenAsk: String? = null) {
+    private fun loadEngine(model: ModelSpec, force: Boolean = false) {
         if (!force && loadingId == model.id) return
         val token = ++loadToken
         loadingId = model.id
@@ -863,10 +886,15 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                     backend = it
                     stage = Stage.Ready
                     // A question that arrived while the model was away is asked now.
-                    if (thenAsk != null) generate(thenAsk, freshSession = true)
+                    askWhenLoaded?.let { queued ->
+                        askWhenLoaded = null
+                        generate(queued, freshSession = true)
+                    }
                 }
                 .onFailure { e ->
                     if (e is CancellationException) return@onFailure
+                    // The queued question stays in the chat; the strip offers Try again.
+                    askWhenLoaded = null
                     backend = Backend.NONE
                     stage = brokenFor(model, e)
                 }
@@ -949,7 +977,14 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
         // and ask once it is back, rather than showing an error for something the user
         // did not do.
         if (stage is Stage.Ready && LocalEngine.loadedId != model.id && store.isReady(model)) {
-            loadEngine(model, force = true, thenAsk = conversationId)
+            askWhenLoaded = conversationId
+            loadEngine(model, force = true)
+            return
+        }
+        // Sent while the model was still starting: keep the question and ask it the
+        // moment the model is ready, instead of a grey Send button that does nothing.
+        if (stage is Stage.Loading && loadingId == model.id) {
+            askWhenLoaded = conversationId
             return
         }
         if (stage !is Stage.Ready || LocalEngine.loadedId != model.id) {
@@ -1076,7 +1111,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
         if (partial.isNotEmpty()) {
             replace(conversationId) {
                 it.copy(
-                    messages = it.messages + Message(partial, fromUser = false),
+                    messages = it.messages + Message(partial, fromUser = false, stopped = true),
                     updatedAt = System.currentTimeMillis()
                 )
             }
@@ -1104,9 +1139,13 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
             ConversationConfig(
                 // Answer length is a standing instruction, not part of your message: a
                 // small model reads an added line as something to comment on.
+                // The language line is kept apart from the editable instructions so a
+                // traveller's own prompt cannot lose it: asked in Armenian or Spanish,
+                // a small model otherwise drifts back to English.
                 systemInstruction = Contents.of(
                     systemPrompt + "\n\n" +
-                        text(if (shortAnswers) R.string.style_short_instruction else R.string.style_detailed_instruction)
+                        text(if (shortAnswers) R.string.style_short_instruction else R.string.style_detailed_instruction) +
+                        " " + text(R.string.style_language_instruction)
                 ),
                 initialMessages = recent.map {
                     if (it.fromUser) LmMessage.user(it.text) else LmMessage.model(it.text)

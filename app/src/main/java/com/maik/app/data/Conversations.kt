@@ -23,7 +23,9 @@ data class Message(
     /** The reply stopped at the length limit rather than because it was finished. */
     val truncated: Boolean = false,
     /** A photo sent with this message, stored privately in the app's files. */
-    val imagePath: String? = null
+    val imagePath: String? = null,
+    /** The reply was cut off by Stop, so the chat can say it is incomplete. */
+    val stopped: Boolean = false
 )
 
 @Immutable
