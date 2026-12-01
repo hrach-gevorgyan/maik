@@ -58,6 +58,20 @@ class ConversationFilterTest {
     }
 
     @Test
+    fun `deleting a message leaves the other keys as they were`() {
+        val messages = listOf(
+            Message("question", fromUser = true, at = 1000L),
+            Message("answer", fromUser = false, at = 2000L),
+            Message("next question", fromUser = true, at = 3000L),
+            Message("next answer", fromUser = false, at = 4000L)
+        )
+        val before = com.maik.app.data.messageKeys(messages)
+        val after = com.maik.app.data.messageKeys(messages.filterIndexed { i, _ -> i != 1 })
+        // Keys follow the message, not its position, so the list keeps each row's state.
+        assertEquals(before.filterIndexed { i, _ -> i != 1 }, after)
+    }
+
+    @Test
     fun `read aloud says the words, not the markdown`() {
         val reply = "## Route\n\n- Take the **U2** to `Alexanderplatz`\n- Walk *five* minutes"
         assertEquals("Route Take the U2 to Alexanderplatz Walk five minutes", speakableText(reply))

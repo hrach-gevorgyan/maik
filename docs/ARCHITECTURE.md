@@ -29,10 +29,10 @@ app/src/main/java/com/maik/app/
 │   ├── Conversations.kt    chats, filtering, tolerant atomic JSON persistence
 │   └── Photos.kt           imported photos: shrunk, private, tidied with their chat
 └── ui/
-    ├── chat/               chat screen, status strip, bubbles, composer, Markdown
+    ├── chat/               chat screen, status strip, replies, composer, Markdown, read aloud, photos
     ├── list/               conversation list and search
     ├── setup/              first run and the download screen
-    ├── settings/           settings menu and its pages
+    ├── settings/           one settings page, plus Instructions
     ├── components/         shared buttons, bars and hand-drawn glyphs
     └── theme/              colours, type and motion
 ```
@@ -48,15 +48,26 @@ history, never a hand-built prompt. Doing that by hand on the previous runtime i
 produced the garbled replies of 1.4 and 1.5.
 
 **One engine for the whole app.** The loaded model belongs to the process, not to a
-screen, so rotating the phone or reopening the app does not reload 2.6 GB. Every
+screen, so rotating the phone or reopening the app does not reload gigabytes. Every
 native lifecycle call — create, initialise, open a conversation, close — runs on a
 single-threaded dispatcher, so two loads can never overlap and nothing is closed
 underneath another call.
 
-**The model is given back when memory is short.** `MaikApp.onTrimMemory` releases the
-engine at `TRIM_MEMORY_BACKGROUND` and above, unless a reply is being written. Holding
-2.6 GB while the user is in the camera only invites the system to kill the process,
-which costs the conversation as well as the model.
+**The model is given back when memory is short.** `MaikApp` releases the engine at
+once on a real shortage (`TRIM_MEMORY_RUNNING_CRITICAL`, `TRIM_MEMORY_COMPLETE`,
+`onLowMemory`), and after three minutes in the background otherwise — never while a
+reply is being written. Releasing seconds after every app switch made each return a
+cold reload; holding gigabytes forever invites the system to kill the process. The
+next question notices the model is away and loads it again.
+
+**Speculative decoding for Smart.** The E4B bundle carries a small drafter model that
+proposes a few tokens ahead, which the full model checks in one pass: identical output,
+fewer full passes. It is switched on per model; a refusal or a native crash during the
+attempt turns it off for that model and the load continues without it.
+
+**A question can be asked before the model is ready.** Sent while the model is still
+loading, it is held in `askWhenLoaded` and asked when the load finishes. Leaving the
+chat, Stop, or deleting the question cancels it.
 
 **One runtime conversation per chat.** It keeps the model's context between turns and
 survives Stop. Reopening a chat seeds a fresh one with the most recent turns that fit
@@ -85,9 +96,11 @@ never touches a server, carries everything but the models.
 
 **Heat is a design constraint, not an accident.** Writing a reply re-reads the whole
 model for every word, so decoding is memory-bandwidth-bound and heat scales with model
-size. maik decodes on the CPU with three threads (four with Keep cool off), caps
-replies at 768 tokens (1536 with Keep cool off), refuses to start while the phone is
-already throttling, and stops a reply if it gets there.
+size. maik decodes on the CPU with three threads (four with Save battery off), refuses to
+start while the phone is already throttling, and stops a reply if it gets there.
+Replies are capped at 768 tokens on Short and 1536 on Long. While a reply streams, the
+screen updates about six times a second, not per token, and nothing animates
+continuously.
 
 **All user-facing text lives in `res/values/strings.xml`.** English is the source
 language, ready for translation.
@@ -109,13 +122,39 @@ and the chat's status strip reports it.
 
 The two things maik controls about answer quality. Both live next to each other on
 purpose — see [MODELS.md](MODELS.md#how-answers-are-shaped) for the current values and
-the reasoning. In short: sampling sits slightly above the middle so replies have life,
-and honesty is asked for in words rather than bought by making the model timid.
+the reasoning. In short: every model is sampled exactly as its publisher recommends,
+the standing instructions are three sentences, and honesty is asked for in words
+rather than bought by making the model timid. A fixed extra line asks for replies in
+the user's language, kept apart from the editable instructions so it cannot be lost.
 
 ## What is tested
 
-Around eighty unit tests cover the things that rot silently: format strings in
+About a hundred unit tests cover the things that rot silently: format strings in
 `strings.xml`, the model catalogue and its size ceiling, resume arithmetic, context
 budgeting, markdown splitting, history decoding and salvage, relative times, download
 routing and navigation. On a device, `ChatUiTest` drives the chat screen and
 `GoldenTest` makes a real model answer a real question.
+
+## Why not Gemini Nano
+
+maik began on the Google AI Edge SDK, which borrows the Gemini Nano already sitting
+inside Android's **AICore** service. On a Galaxy S24 Ultra every call died with:
+
+```
+AICore failed with error type 2-INFERENCE_ERROR and error code 8-NOT_AVAILABLE:
+Required LLM feature not found
+```
+
+- **The S24 does run Gemini Nano** — it powers Samsung's own Galaxy AI. It is simply
+  not exposed to third-party apps.
+- **Google's supported-device list originally included the S24 series**, then narrowed
+  to Pixel 9. A developer who bought an S24 because of that list hit this exact error
+  and [received no reply](https://discuss.ai.google.dev/t/google-ai-edge-sdk-supported-android-devices/67403).
+- **It is not reliable on Pixels either.** The same error is filed against Google's own
+  sample app by a Pixel 9 Pro owner —
+  [android/ai-samples#24](https://github.com/android/ai-samples/issues/24), closed
+  without a fix.
+- **There is no workaround.** No adb flag, no allowlist, no beta channel. The
+  capability is gated server-side, per device.
+
+So maik brings its own model — one nobody can revoke from a dashboard.

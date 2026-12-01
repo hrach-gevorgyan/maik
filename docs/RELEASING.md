@@ -74,8 +74,8 @@ build signed with it can ever be upgraded.
 
 | Workflow | When | What it does |
 |---|---|---|
-| [`build.yml`](../.github/workflows/build.yml) | every push and pull request | unit tests, lint on debug and release, both APKs |
-| [`golden.yml`](../.github/workflows/golden.yml) | pushes touching code | boots an emulator and makes a real model answer |
+| [`build.yml`](../.github/workflows/build.yml) | pushes to main and pull requests | model check, unit tests, lint, both APKs, compiles the device tests |
+| [`golden.yml`](../.github/workflows/golden.yml) | pull requests (not docs-only), by hand, and before every release | boots an emulator and makes a real model answer |
 | [`release.yml`](../.github/workflows/release.yml) | tags matching `v*` | version check, golden test, signed build, GitHub release |
 
 Lint errors fail the build. Warnings do not.

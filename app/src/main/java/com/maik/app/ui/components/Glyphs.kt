@@ -1,6 +1,5 @@
 package com.maik.app.ui.components
 
-import androidx.compose.animation.core.*
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.*
@@ -11,9 +10,6 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.unit.dp
-import com.maik.app.*
-import com.maik.app.data.*
-import com.maik.app.engine.*
 
 /* ---- hand-drawn glyphs, so no icon dependency is needed ---- */
 
@@ -29,8 +25,8 @@ internal fun ArrowUp(tint: Color) {
 }
 
 @Composable
-internal fun StopSquare(tint: Color) {
-    Canvas(Modifier.size(16.dp)) {
+internal fun StopSquare(tint: Color, side: androidx.compose.ui.unit.Dp = 16.dp) {
+    Canvas(Modifier.size(side)) {
         val w = size.width
         drawRoundRect(
             color = tint,
@@ -58,6 +54,17 @@ internal fun Plus(tint: Color) {
         val s = w * 0.13f
         drawLine(tint, Offset(w / 2, w * 0.12f), Offset(w / 2, w * 0.88f), s, StrokeCap.Round)
         drawLine(tint, Offset(w * 0.12f, w / 2), Offset(w * 0.88f, w / 2), s, StrokeCap.Round)
+    }
+}
+
+/** A cross for closing or clearing; drawn so it matches the other glyphs' weight. */
+@Composable
+internal fun Close(tint: Color) {
+    Canvas(Modifier.size(16.dp)) {
+        val w = size.width
+        val s = w * 0.12f
+        drawLine(tint, Offset(w * 0.2f, w * 0.2f), Offset(w * 0.8f, w * 0.8f), s, StrokeCap.Round)
+        drawLine(tint, Offset(w * 0.8f, w * 0.2f), Offset(w * 0.2f, w * 0.8f), s, StrokeCap.Round)
     }
 }
 
@@ -117,6 +124,112 @@ internal fun Microphone(tint: Color) {
             style = androidx.compose.ui.graphics.drawscope.Stroke(s, cap = StrokeCap.Round)
         )
         drawLine(tint, Offset(w * 0.5f, w * 0.74f), Offset(w * 0.5f, w * 0.9f), s, StrokeCap.Round)
+    }
+}
+
+/* The reply actions share one 20 dp box and one stroke weight, so the three icons
+   under an answer read as a set rather than as three borrowed pictures. */
+
+/** Two overlapping sheets: copy. */
+@Composable
+internal fun CopyGlyph(tint: Color) {
+    Canvas(Modifier.size(20.dp)) {
+        val w = size.width
+        val stroke = androidx.compose.ui.graphics.drawscope.Stroke(w * 0.09f)
+        drawRoundRect(
+            color = tint,
+            topLeft = Offset(w * 0.34f, w * 0.34f),
+            size = Size(w * 0.52f, w * 0.52f),
+            cornerRadius = CornerRadius(w * 0.1f),
+            style = stroke
+        )
+        // The sheet behind shows only its top and left edges, as if covered.
+        drawLine(tint, Offset(w * 0.14f, w * 0.62f), Offset(w * 0.14f, w * 0.24f), w * 0.09f, StrokeCap.Round)
+        drawLine(tint, Offset(w * 0.24f, w * 0.14f), Offset(w * 0.62f, w * 0.14f), w * 0.09f, StrokeCap.Round)
+        drawArc(
+            color = tint,
+            startAngle = 180f,
+            sweepAngle = 90f,
+            useCenter = false,
+            topLeft = Offset(w * 0.14f, w * 0.14f),
+            size = Size(w * 0.2f, w * 0.2f),
+            style = stroke
+        )
+    }
+}
+
+/** A loudspeaker with two sound waves: read aloud. */
+@Composable
+internal fun SpeakerGlyph(tint: Color) {
+    Canvas(Modifier.size(20.dp)) {
+        val w = size.width
+        val s = w * 0.09f
+        val body = androidx.compose.ui.graphics.Path().apply {
+            moveTo(w * 0.1f, w * 0.38f)
+            lineTo(w * 0.26f, w * 0.38f)
+            lineTo(w * 0.48f, w * 0.18f)
+            lineTo(w * 0.48f, w * 0.82f)
+            lineTo(w * 0.26f, w * 0.62f)
+            lineTo(w * 0.1f, w * 0.62f)
+            close()
+        }
+        drawPath(
+            body,
+            tint,
+            style = androidx.compose.ui.graphics.drawscope.Stroke(
+                s,
+                join = androidx.compose.ui.graphics.StrokeJoin.Round
+            )
+        )
+        listOf(0.16f, 0.3f).forEach { r ->
+            drawArc(
+                color = tint,
+                startAngle = -50f,
+                sweepAngle = 100f,
+                useCenter = false,
+                topLeft = Offset(w * (0.5f - r), w * (0.5f - r)),
+                size = Size(w * r * 2, w * r * 2),
+                style = androidx.compose.ui.graphics.drawscope.Stroke(s, cap = StrokeCap.Round)
+            )
+        }
+    }
+}
+
+/** A circular arrow: ask again. */
+@Composable
+internal fun RetryGlyph(tint: Color) {
+    Canvas(Modifier.size(20.dp)) {
+        val w = size.width
+        val s = w * 0.09f
+        drawArc(
+            color = tint,
+            startAngle = -60f,
+            sweepAngle = 300f,
+            useCenter = false,
+            topLeft = Offset(w * 0.17f, w * 0.17f),
+            size = Size(w * 0.66f, w * 0.66f),
+            style = androidx.compose.ui.graphics.drawscope.Stroke(s, cap = StrokeCap.Round)
+        )
+        // The arrow head sits on the open end of the arc (one o'clock) and points along
+        // it towards the gap. Its two wings run back along the arc, 45 degrees either side.
+        val tip = Offset(w * (0.5f + 0.33f * 0.5f), w * (0.5f - 0.33f * 0.866f))
+        val wing = w * 0.22f
+        drawLine(tint, tip, tip + Offset(wing * 0.259f, wing * 0.966f), s, StrokeCap.Round)
+        drawLine(tint, tip, tip + Offset(wing * 0.966f, -wing * 0.259f), s, StrokeCap.Round)
+    }
+}
+
+/** Text lines with an arrow running on from the last one: continue the answer. */
+@Composable
+internal fun ContinueGlyph(tint: Color) {
+    Canvas(Modifier.size(20.dp)) {
+        val w = size.width
+        val s = w * 0.09f
+        drawLine(tint, Offset(w * 0.12f, w * 0.24f), Offset(w * 0.88f, w * 0.24f), s, StrokeCap.Round)
+        drawLine(tint, Offset(w * 0.12f, w * 0.46f), Offset(w * 0.88f, w * 0.46f), s, StrokeCap.Round)
+        drawLine(tint, Offset(w * 0.12f, w * 0.72f), Offset(w * 0.86f, w * 0.72f), s, StrokeCap.Round)
+        drawLine(tint, Offset(w * 0.74f, w * 0.62f), Offset(w * 0.86f, w * 0.72f), s, StrokeCap.Round)
+        drawLine(tint, Offset(w * 0.86f, w * 0.72f), Offset(w * 0.74f, w * 0.82f), s, StrokeCap.Round)
     }
 }
 

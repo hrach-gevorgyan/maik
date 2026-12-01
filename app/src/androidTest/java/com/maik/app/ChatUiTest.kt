@@ -107,7 +107,8 @@ class ChatUiTest {
             }
         }
         rule.onNodeWithContentDescription("Stop").assertIsDisplayed()
-        rule.onNodeWithText("maik is answering…").assertIsDisplayed()
+        // The placeholder stays the same while answering; the dots in the chat say so.
+        rule.onNodeWithText("Ask maik anything…").assertIsDisplayed()
     }
 
     @Test

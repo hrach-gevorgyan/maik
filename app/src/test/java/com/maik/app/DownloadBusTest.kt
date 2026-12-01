@@ -38,7 +38,7 @@ class DownloadBusTest {
     @Test
     fun `a screen that is listening does receive the event`() = runBlocking {
         val listening = async(start = CoroutineStart.UNDISPATCHED) { DownloadBus.events.first() }
-        val event = Download.Done(File("model.litertlm"), "lfm2.5-1.2b-instruct-int4")
+        val event = Download.Done(File("model.litertlm"), "gemma-4-e4b-it")
         DownloadBus.events.emit(event)
         assertEquals(event, listening.await())
     }

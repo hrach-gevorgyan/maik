@@ -17,48 +17,48 @@ class DownloadRoutingTest {
 
     @Test
     fun `progress never changes the stage`() {
-        assertEquals(Stage.Ready to Effect.None, reduceDownload(Stage.Ready, "gemma", Download.Progress(1, 2), false))
+        assertEquals(Stage.Ready to Effect.None, reduceDownload(Stage.Ready, "e2b", Download.Progress(1, 2), false))
     }
 
     @Test
     fun `another model finishing leaves a ready chat alone`() {
-        assertEquals(Stage.Ready to Effect.None, reduceDownload(Stage.Ready, "gemma", done("lfm"), false))
+        assertEquals(Stage.Ready to Effect.None, reduceDownload(Stage.Ready, "e2b", done("e4b"), false))
     }
 
     @Test
     fun `another model finishing while this screen showed a download re-checks the target`() {
         val downloading = Stage.Downloading(1, 2)
-        assertEquals(downloading to Effect.LoadTarget, reduceDownload(downloading, "gemma", done("lfm"), false))
+        assertEquals(downloading to Effect.LoadTarget, reduceDownload(downloading, "e2b", done("e4b"), false))
     }
 
     @Test
     fun `the target finishing on the setup screen opens a chat, elsewhere just loads`() {
-        assertEquals(Effect.OpenChat, reduceDownload(Stage.Downloading(1, 2), "gemma", done("gemma"), true).second)
-        assertEquals(Effect.LoadTarget, reduceDownload(Stage.Downloading(1, 2), "gemma", done("gemma"), false).second)
+        assertEquals(Effect.OpenChat, reduceDownload(Stage.Downloading(1, 2), "e2b", done("e2b"), true).second)
+        assertEquals(Effect.LoadTarget, reduceDownload(Stage.Downloading(1, 2), "e2b", done("e2b"), false).second)
     }
 
     @Test
     fun `another model finishing on the setup screen never opens a chat`() {
         val downloading = Stage.Downloading(1, 2)
-        assertEquals(downloading to Effect.LoadTarget, reduceDownload(downloading, "gemma", done("lfm"), true))
+        assertEquals(downloading to Effect.LoadTarget, reduceDownload(downloading, "e2b", done("e4b"), true))
     }
 
     @Test
     fun `cancelling the target goes back to needing it`() {
-        val failed = Download.Failed("gemma", "Cancelled", cancelled = true)
-        assertEquals(Stage.NeedsModel to Effect.None, reduceDownload(Stage.Downloading(1, 2), "gemma", failed, false))
+        val failed = Download.Failed("e2b", "Cancelled", cancelled = true)
+        assertEquals(Stage.NeedsModel to Effect.None, reduceDownload(Stage.Downloading(1, 2), "e2b", failed, false))
     }
 
     @Test
     fun `another model failing leaves a ready chat alone`() {
-        assertEquals(Stage.Ready to Effect.None, reduceDownload(Stage.Ready, "lfm", Download.Failed("gemma", "boom"), false))
+        assertEquals(Stage.Ready to Effect.None, reduceDownload(Stage.Ready, "e4b", Download.Failed("e2b", "boom"), false))
     }
 
     @Test
     fun `the target failing offers to continue`() {
         assertEquals(
             Stage.Broken("boom", "", Fix.RESUME_DOWNLOAD) to Effect.None,
-            reduceDownload(Stage.Downloading(1, 2), "gemma", Download.Failed("gemma", "boom"), false)
+            reduceDownload(Stage.Downloading(1, 2), "e2b", Download.Failed("e2b", "boom"), false)
         )
     }
 
@@ -96,5 +96,25 @@ class DownloadRoutingTest {
         for (s in 0..10) eta.add(s * 1_000_000L, s * 1_000L)
         eta.add(0, 11_000L)
         assertNull(eta.secondsLeft(100_000_000))
+    }
+
+    @Test
+    fun `clearing forgets the rate, so a pause does not count as slow`() {
+        val eta = DownloadEta()
+        for (s in 0..10) eta.add(s * 1_000_000L, s * 1_000L)
+        eta.clear()
+        assertNull(eta.secondsLeft(100_000_000))
+        // Picking up again needs to settle afresh before it says anything.
+        eta.add(11_000_000L, 60_000L)
+        eta.add(12_000_000L, 61_000L)
+        assertNull(eta.secondsLeft(100_000_000))
+    }
+
+    @Test
+    fun `nothing left means no time left, never a negative`() {
+        val eta = DownloadEta()
+        for (s in 0..10) eta.add(s * 1_000_000L, s * 1_000L)
+        assertEquals(0L, eta.secondsLeft(10_000_000))
+        assertEquals(0L, eta.secondsLeft(5_000_000))
     }
 }

@@ -10,7 +10,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import com.maik.app.R
 import com.maik.app.data.speakableText
+import com.maik.app.ui.components.toast
 import java.util.Locale
 
 /**
@@ -101,4 +103,16 @@ fun rememberReadAloud(): ReadAloud {
     // Leaving the chat stops the voice.
     DisposableEffect(reader) { onDispose { reader.release() } }
     return reader
+}
+
+/**
+ * Reads [text] aloud, or stops if it is the message already being read. A phone with
+ * no voice installed says so, rather than the button seeming to do nothing.
+ */
+internal fun ReadAloud.toggle(context: Context, at: Long, text: String) {
+    if (speakingAt == at) {
+        stop()
+    } else {
+        speak(at, text) { toast(context, context.getString(R.string.voice_no_speech_engine), long = true) }
+    }
 }

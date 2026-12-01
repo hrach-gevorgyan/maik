@@ -8,6 +8,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
@@ -28,11 +29,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
@@ -49,7 +47,6 @@ import com.maik.app.R
 import com.maik.app.data.*
 import com.maik.app.ui.components.*
 import com.maik.app.ui.theme.*
-import kotlinx.coroutines.delay
 
 /* ================= setup / download ================= */
 
@@ -61,7 +58,7 @@ fun SetupScreen(vm: ChatViewModel) {
 
     // Which card is picked. Starts on the model this screen was opened for, which on a
     // fresh install is the one that suits this phone's memory.
-    var chosenId by rememberSaveable(spec.id) { mutableStateOf(firstChoice(spec, ram)?.id) }
+    var chosenId by rememberSaveable(spec.id) { mutableStateOf(Models.firstChoice(spec, ram)?.id) }
 
     // "Choose another model" from an error shows the cards again without touching
     // the error itself, so Back still finds it.
@@ -112,11 +109,11 @@ fun SetupScreen(vm: ChatViewModel) {
             .fillMaxWidth()
             .verticalScroll(rememberScrollState())
             .heightIn(min = maxHeight)
-            .padding(horizontal = 24.dp, vertical = 32.dp),
+            .padding(horizontal = 20.dp, vertical = 32.dp),
         verticalArrangement = Arrangement.Center
     ) {
-        Wordmark(size = 52)
-        Spacer(Modifier.height(14.dp))
+        Wordmark(size = 40)
+        Spacer(Modifier.height(16.dp))
 
         // Keyed by the kind of view, so download progress ticking along doesn't restart
         // the transition; only moving from one state to the next does.
@@ -171,8 +168,8 @@ fun SetupScreen(vm: ChatViewModel) {
         // returns there.
         val installed = remember(vm.storageVersion) { vm.installedModels() }
         if (!(vm.conversations.isEmpty() && installed.isEmpty())) {
-            Spacer(Modifier.height(24.dp))
-            QuietAction(stringResource(R.string.setup_back), onClick = vm::back)
+            Spacer(Modifier.height(16.dp))
+            LeftAction(stringResource(R.string.setup_back), vm::back)
         }
     }
     }
@@ -180,25 +177,21 @@ fun SetupScreen(vm: ChatViewModel) {
     if (warnMetered) {
         // One sentence and two answers. It stays because 3.7 GB on a roaming SIM can
         // cost more than the phone.
-        AlertDialog(
-            onDismissRequest = {
+        MaikDialog(
+            title = stringResource(R.string.setup_mobile_data, fileSize(pendingBytes)),
+            onDismiss = {
                 warnMetered = false
                 pending = null
             },
-            containerColor = scheme.surfaceVariant,
-            title = { DialogTitle(stringResource(R.string.setup_mobile_data, fileSize(pendingBytes))) },
-            confirmButton = {
-                TextButton(onClick = {
-                    warnMetered = false
-                    startNow()
-                }) { Text(stringResource(R.string.setup_download_anyway), color = scheme.error) }
+            confirmLabel = stringResource(R.string.setup_download_anyway),
+            onConfirm = {
+                warnMetered = false
+                startNow()
             },
-            dismissButton = {
-                TextButton(onClick = {
-                    warnMetered = false
-                    pending = null
-                }) { Text(stringResource(R.string.setup_wait_for_wi_fi), color = scheme.primary) }
-            }
+            destructive = true,
+            dismissLabel = stringResource(R.string.setup_wait_for_wi_fi),
+            // Waiting is the safe answer here, so it is the one in the accent colour.
+            dismissColor = scheme.primary
         )
     }
 }
@@ -209,16 +202,6 @@ fun SetupScreen(vm: ChatViewModel) {
  */
 private fun showsCards(stage: Stage, choosing: Boolean): Boolean =
     stage is Stage.NeedsModel || stage is Stage.Ready || (stage is Stage.Broken && choosing)
-
-/** True when the phone has the memory the model asks for. An unknown total counts as enough. */
-private fun fits(model: ModelSpec, ram: Long): Boolean = ram <= 0 || ram >= model.minRamBytes
-
-/**
- * The card picked when the screen opens: the model it was opened for, unless the
- * phone is short of memory for it. Nothing is picked rather than one that won't fit.
- */
-private fun firstChoice(target: ModelSpec, ram: Long): ModelSpec? =
-    (listOf(target, Models.defaultFor(ram)) + Models.ALL).firstOrNull { fits(it, ram) }
 
 /* ================= the two cards ================= */
 
@@ -240,21 +223,21 @@ private fun ModelChooser(
             style = MaterialTheme.typography.bodyLarge,
             color = scheme.onBackground
         )
-        Spacer(Modifier.height(22.dp))
+        Spacer(Modifier.height(24.dp))
 
-        Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Models.ALL.forEach { model ->
                 ModelCard(
                     model = model,
                     selected = model.id == chosenId,
                     onPhone = model.id in installed,
-                    fits = fits(model, ram),
+                    fits = Models.fits(model, ram),
                     onClick = { onChoose(model.id) }
                 )
             }
         }
 
-        Spacer(Modifier.height(22.dp))
+        Spacer(Modifier.height(24.dp))
         val partial = remember(chosen?.id, vm.storageVersion) { chosen?.let(vm::partialBytes) ?: 0L }
         BigButton(
             label = when {
@@ -268,7 +251,7 @@ private fun ModelChooser(
             chosen?.let(onGo)
         }
 
-        Spacer(Modifier.height(18.dp))
+        Spacer(Modifier.height(16.dp))
         // Said once, here, before anyone spends gigabytes on it, and never repeated in
         // the app. Readable rather than faint: it is the one thing worth knowing.
         Text(
@@ -282,40 +265,42 @@ private fun ModelChooser(
 @Composable
 private fun ModelCard(model: ModelSpec, selected: Boolean, onPhone: Boolean, fits: Boolean, onClick: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
-    val smart = model.id == Models.GEMMA_4_E4B.id
-    val blurb = stringResource(if (smart) R.string.setup_smart_blurb else R.string.setup_fast_blurb)
-    val speed = stringResource(if (smart) R.string.setup_speed_slower else R.string.setup_speed_quick)
-    val where = if (onPhone) stringResource(R.string.setup_on_phone) else fileSize(model.approxBytes)
+    val where = if (onPhone) stringResource(R.string.common_on_this_phone) else fileSize(model.approxBytes)
     val meta = stringResource(
         R.string.setup_card_meta,
         where,
-        if (fits || onPhone) speed else stringResource(R.string.setup_needs_more_memory)
+        if (fits || onPhone) stringResource(model.speedRes) else stringResource(R.string.setup_needs_more_memory)
     )
 
+    // Both cards are filled, so both read as cards on the dark ground; only the chosen
+    // one gets an edge. A 1 dp outline on the other one was all but invisible.
+    val edge by animateColorAsState(
+        if (selected) scheme.primary else Color.Transparent, tween(Motion.NORMAL), label = "cardEdge"
+    )
     Row(
         Modifier
             .fillMaxWidth()
             .clip(Corners.card)
-            .background(if (selected) scheme.surfaceVariant else Color.Transparent)
-            .border(if (selected) 2.dp else 1.dp, if (selected) scheme.primary else scheme.outline, Corners.card)
+            .background(scheme.surfaceVariant)
+            .border(1.5.dp, edge, Corners.card)
             // A model that may not fit can still be picked: the memory figure is
             // guidance, and the person may know better. It is only never picked for them.
             .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
-            .padding(horizontal = 18.dp, vertical = 16.dp),
+            .padding(16.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column(Modifier.weight(1f)) {
-            Text(model.label, style = MaterialTheme.typography.titleMedium, color = scheme.onBackground)
+            Text(model.label, style = MaterialTheme.typography.titleMedium, color = scheme.onSurface)
             Spacer(Modifier.height(2.dp))
-            Text(blurb, style = MaterialTheme.typography.bodySmall, color = scheme.muted)
-            Spacer(Modifier.height(6.dp))
+            Text(stringResource(model.blurbRes), style = MaterialTheme.typography.bodySmall, color = scheme.muted)
+            Spacer(Modifier.height(8.dp))
             Text(
                 meta,
                 style = MaterialTheme.typography.bodySmall,
                 color = if (fits || onPhone) scheme.onSurfaceVariant else scheme.error
             )
         }
-        Spacer(Modifier.width(12.dp))
+        Spacer(Modifier.width(16.dp))
         RadioDot(selected)
     }
 }
@@ -328,7 +313,8 @@ private fun RadioDot(selected: Boolean) {
         Modifier
             .size(22.dp)
             .clip(Corners.pill)
-            .border(2.dp, if (selected) scheme.primary else scheme.outline, Corners.pill),
+            // The empty ring is muted text colour, not outline: outline vanishes on the card.
+            .border(2.dp, if (selected) scheme.primary else scheme.muted, Corners.pill),
         contentAlignment = Alignment.Center
     ) {
         if (selected) {
@@ -358,79 +344,76 @@ private fun DownloadProgress(s: Stage.Downloading, spec: ModelSpec, secondsLeft:
             style = MaterialTheme.typography.headlineSmall,
             color = scheme.onBackground
         )
-        Spacer(Modifier.height(20.dp))
+        Spacer(Modifier.height(24.dp))
         ProgressBar(s.fraction, indeterminate = !started || s.verifying)
-        Spacer(Modifier.height(12.dp))
-        Row(Modifier.fillMaxWidth()) {
+        Spacer(Modifier.height(8.dp))
+        // One line: how much, how long, and the percent on the right. Time left joins
+        // the line only once the estimate has settled.
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(
                 when {
                     s.verifying -> stringResource(R.string.setup_verifying_detail)
+                    started && secondsLeft != null -> stringResource(
+                        R.string.setup_progress_eta,
+                        fileSize(s.bytes),
+                        fileSize(s.total),
+                        timeLeft(secondsLeft)
+                    )
                     started -> stringResource(R.string.setup_progress, fileSize(s.bytes), fileSize(s.total))
                     else -> stringResource(R.string.setup_connecting)
                 },
-                style = MaterialTheme.typography.bodyMedium,
+                style = MaterialTheme.typography.bodySmall,
                 color = scheme.muted,
                 modifier = Modifier.weight(1f)
             )
             if (started && !s.verifying) {
+                Spacer(Modifier.width(8.dp))
                 Text(
                     java.text.NumberFormat.getPercentInstance().format(s.fraction.toDouble()),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = scheme.primary
+                    style = MaterialTheme.typography.bodySmall,
+                    color = scheme.onSurfaceVariant
                 )
             }
         }
-        // Shown only once the estimate has settled; until then a blank line keeps the
-        // layout from jumping when it appears.
-        Spacer(Modifier.height(6.dp))
-        Text(
-            if (secondsLeft != null && !s.verifying) timeLeft(secondsLeft) else "",
-            style = MaterialTheme.typography.bodySmall,
-            color = scheme.onSurfaceVariant
-        )
-        Spacer(Modifier.height(14.dp))
+        Spacer(Modifier.height(16.dp))
         Text(
             stringResource(R.string.setup_keeps_going),
             style = MaterialTheme.typography.bodySmall,
             color = scheme.muted
         )
-        Spacer(Modifier.height(22.dp))
-        OutlineButton(stringResource(R.string.setup_cancel), onClick = onCancel)
+        Spacer(Modifier.height(24.dp))
+        QuietButton(stringResource(R.string.setup_cancel), onClick = onCancel)
     }
 }
 
+/** Short enough to share a line with the size: "4 min left". */
 @Composable
 private fun timeLeft(seconds: Long): String = when {
-    seconds < 60 -> stringResource(R.string.setup_eta_under_minute)
-    seconds < 3600 -> stringResource(R.string.setup_eta_minutes, ((seconds + 30) / 60).toInt())
-    else -> stringResource(R.string.setup_eta_hours, (seconds / 3600).toInt(), ((seconds % 3600) / 60).toInt())
+    seconds < 60 -> stringResource(R.string.setup_eta_short_under_minute)
+    seconds < 3600 -> stringResource(R.string.setup_eta_short_minutes, ((seconds + 30) / 60).toInt())
+    else -> stringResource(R.string.setup_eta_short_hours, (seconds / 3600).toInt(), ((seconds % 3600) / 60).toInt())
 }
 
 @Composable
 private fun LoadingState(spec: ModelSpec) {
     val scheme = MaterialTheme.colorScheme
     // A counter, so a long first load reads as working rather than frozen.
-    var seconds by remember { mutableIntStateOf(0) }
-    LaunchedEffect(Unit) {
-        while (true) {
-            delay(1000)
-            seconds++
-        }
-    }
+    val seconds = rememberElapsedSeconds(Unit)
     Column {
         Text(
             stringResource(R.string.setup_loading, spec.label),
             style = MaterialTheme.typography.headlineSmall,
             color = scheme.onBackground
         )
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(24.dp))
+        // The same thin bar as a download, so the two steps read as one process.
+        ProgressBar(0f, indeterminate = true)
+        Spacer(Modifier.height(8.dp))
         Text(
             stringResource(R.string.setup_elapsed, seconds),
             style = MaterialTheme.typography.bodySmall,
             color = scheme.muted
         )
-        Spacer(Modifier.height(20.dp))
-        TypingDots()
     }
 }
 
@@ -451,7 +434,7 @@ private fun BrokenState(
             style = MaterialTheme.typography.headlineSmall,
             color = scheme.error
         )
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(8.dp))
         Text(
             stage.summary,
             style = MaterialTheme.typography.bodyLarge,
@@ -459,19 +442,12 @@ private fun BrokenState(
         )
 
         if (stage.detail.isNotBlank()) {
-            Spacer(Modifier.height(10.dp))
-            Text(
+            Spacer(Modifier.height(8.dp))
+            LeftAction(
                 if (showDetail) stringResource(R.string.setup_hide_details) else stringResource(R.string.setup_show_details),
-                style = MaterialTheme.typography.bodySmall,
-                color = scheme.primary,
-                modifier = Modifier
-                    .minimumInteractiveComponentSize()
-                    .clip(Corners.small)
-                    .clickable(role = Role.Button) { showDetail = !showDetail }
-                    .padding(horizontal = 4.dp, vertical = 4.dp)
+                onClick = { showDetail = !showDetail }
             )
             if (showDetail) {
-                Spacer(Modifier.height(8.dp))
                 Text(
                     // Engine messages run to dozens of lines of Bazel paths; the
                     // first line is the only part that ever means anything.
@@ -482,7 +458,7 @@ private fun BrokenState(
             }
         }
 
-        Spacer(Modifier.height(26.dp))
+        Spacer(Modifier.height(24.dp))
         when (stage.fix) {
             // "Continue" only when there is something to continue from.
             Fix.RESUME_DOWNLOAD -> BigButton(
@@ -493,12 +469,45 @@ private fun BrokenState(
             Fix.REDOWNLOAD -> BigButton(stringResource(R.string.setup_download_again), onClick = onRedownload)
             Fix.RETRY_LOAD -> BigButton(stringResource(R.string.setup_try_again), onClick = vm::retry)
         }
-        Spacer(Modifier.height(12.dp))
-        QuietAction(stringResource(R.string.setup_choose_another), onClick = onChooseAnother)
+        Spacer(Modifier.height(8.dp))
+        LeftAction(stringResource(R.string.setup_choose_another), onChooseAnother)
     }
 }
 
 /* ================= small pieces ================= */
+
+/**
+ * A low-key action whose words start on the content's left edge. TextAction pads its
+ * words by 10 dp inside a 48 dp target; pulling it back by that much lines the text
+ * up with everything above it while keeping the whole target.
+ */
+@Composable
+private fun LeftAction(label: String, onClick: () -> Unit) {
+    TextAction(label, onClick, modifier = Modifier.offset(x = (-10).dp))
+}
+
+/** A filled, quiet button for the safe way out ("Cancel"): no border to vanish. */
+@Composable
+private fun QuietButton(label: String, onClick: () -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    val buzz = tap()
+    val source = rememberPressSource()
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 52.dp)
+            .pressable(source)
+            .clip(Corners.pill)
+            .background(scheme.surfaceVariant)
+            .clickable(interactionSource = source, indication = null, role = Role.Button) {
+                buzz()
+                onClick()
+            },
+        contentAlignment = Alignment.Center
+    ) {
+        Text(label, style = MaterialTheme.typography.labelLarge, color = scheme.onSurface)
+    }
+}
 
 /**
  * Asks for Android's notification permission at most once per visit, and only where

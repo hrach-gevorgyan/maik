@@ -28,7 +28,7 @@ python tools/verify_models.py       # the model catalogue, over range requests
 ```
 
 Run at least `test` and `lintDebug` before pushing. The golden test downloads a
-0.7 GB model the first time and takes a few minutes; CI runs it for you on tags.
+0.7 GB model the first time and takes a few minutes; CI runs it for you on pull requests and before every release.
 
 ## House style
 

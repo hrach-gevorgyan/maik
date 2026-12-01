@@ -1,7 +1,6 @@
 package com.maik.app.data
 
 import android.content.Context
-import android.os.Build
 import com.maik.app.*
 import com.maik.app.R
 import com.maik.app.engine.*
@@ -34,6 +33,11 @@ data class ModelSpec(
     val params: String,
     /** One line about the model, as a resource so it can be translated. */
     @androidx.annotation.StringRes val blurbRes: Int,
+    /**
+     * One word for how quick it feels, shown on the setup card. Required, so a model
+     * added later cannot quietly borrow another model's copy.
+     */
+    @androidx.annotation.StringRes val speedRes: Int,
     val url: String,
     val approxBytes: Long,
     /**
@@ -41,7 +45,7 @@ data class ModelSpec(
      *
      * A compromise, not a maximum: both bundles can hold far more, but every token in
      * the window is re-read for each word written, so a large one is paid for on every
-     * reply. 2048 was too mean — the system prompt and two exchanges filled it, and a
+     * reply. Too small a window and the system prompt and two exchanges fill it, and a
      * chat that forgets what you just asked looks like a model that cannot think.
      */
     val contextTokens: Int,
@@ -102,6 +106,7 @@ object Models {
         label = "Smart",
         params = "Gemma 4 E4B",
         blurbRes = R.string.model_blurb_gemma_e4b,
+        speedRes = R.string.model_speed_slower,
         heavy = true,
         vision = true,
         speculative = true,
@@ -117,7 +122,8 @@ object Models {
         id = "gemma-4-e2b-it",
         label = "Fast",
         params = "Gemma 4 E2B",
-        blurbRes = R.string.model_blurb_gemma,
+        blurbRes = R.string.model_blurb_gemma_e2b,
+        speedRes = R.string.model_speed_quick,
         vision = true,
         url = "https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm/" +
             "resolve/b3ca0d2f076785a8f4b2219ddbd2bdb99954eae1/gemma-4-E2B-it.litertlm",
@@ -155,6 +161,18 @@ object Models {
      */
     fun defaultFor(totalRamBytes: Long): ModelSpec =
         if (totalRamBytes >= ROOMY_PHONE_BYTES) GEMMA_4_E4B else DEFAULT
+
+    /** True when the phone has the memory the model asks for. An unknown total counts as enough. */
+    fun fits(model: ModelSpec, totalRamBytes: Long): Boolean =
+        totalRamBytes <= 0 || totalRamBytes >= model.minRamBytes
+
+    /**
+     * The card the setup screen picks when it opens: the model it was opened for,
+     * unless the phone is short of memory for it. Nothing is picked rather than one
+     * that won't fit.
+     */
+    fun firstChoice(target: ModelSpec, totalRamBytes: Long): ModelSpec? =
+        (listOf(target, defaultFor(totalRamBytes)) + ALL).firstOrNull { fits(it, totalRamBytes) }
 
     private const val ROOMY_PHONE_BYTES = 10L * 1024 * 1024 * 1024
 }
@@ -198,6 +216,15 @@ class ModelStore(context: Context) {
     private val cacheRoot = File(context.filesDir, "litertlm-cache")
     private val prefs = context.getSharedPreferences("maik", Context.MODE_PRIVATE)
 
+    /**
+     * Settings that belong to this phone, not to the person: the graphics-chip choice,
+     * crash markers and the speed line. They are kept out of Android's backup (see
+     * the backup rules), because restoring them onto a reinstall or a new phone
+     * brought back a test-only speed line, and could carry a GPU choice or a crash
+     * marker onto hardware it says nothing about.
+     */
+    private val device = context.getSharedPreferences("maik_device", Context.MODE_PRIVATE)
+
     var spec: ModelSpec = prefs.getString("model", null)?.let(Models::byId)
         ?: Models.defaultFor(totalRam(app))
         private set
@@ -206,11 +233,12 @@ class ModelStore(context: Context) {
         private set
 
     /** Shows speed figures under replies. */
-    var debug: Boolean = prefs.getBoolean("debug", false)
+    var debug: Boolean = device.getBoolean("debug", false)
         private set
 
     /**
-     * Decodes with half the cores and stops a reply once the phone is throttling.
+     * Decodes with fewer threads (3 rather than 4) and stops a reply once the phone
+     * is throttling.
      * On by default: a phone that is too hot to hold is worse than a slower answer.
      */
     var keepCool: Boolean = prefs.getBoolean("cool", true)
@@ -224,7 +252,7 @@ class ModelStore(context: Context) {
      * Measurements on this class of phone put GPU decoding at roughly 1.4x the energy
      * per word of the CPU, and its heat lands in a smaller part of the chip.
      */
-    var useGpu: Boolean = prefs.getBoolean("gpu", false)
+    var useGpu: Boolean = device.getBoolean("gpu", false)
         private set
 
     var themeMode: ThemeMode =
@@ -279,12 +307,12 @@ class ModelStore(context: Context) {
 
     fun setDebug(enabled: Boolean) {
         debug = enabled
-        prefs.edit().putBoolean("debug", enabled).apply()
+        device.edit().putBoolean("debug", enabled).apply()
     }
 
     fun setUseGpu(enabled: Boolean) {
         useGpu = enabled
-        prefs.edit().putBoolean("gpu", enabled).apply()
+        device.edit().putBoolean("gpu", enabled).apply()
     }
 
     /**
@@ -293,9 +321,9 @@ class ModelStore(context: Context) {
      * whole process down.
      */
     fun beginRiskyLoad(gpu: Boolean) =
-        prefs.edit().putBoolean("loading", true).putBoolean("loading_gpu", gpu).commit()
+        device.edit().putBoolean("loading", true).putBoolean("loading_gpu", gpu).commit()
 
-    fun endRiskyLoad() = prefs.edit().putBoolean("loading", false).remove("loading_spec").commit()
+    fun endRiskyLoad() = device.edit().putBoolean("loading", false).remove("loading_spec").commit()
 
     /**
      * The drafter is new to the runtime, and a crash inside it would be native — no
@@ -303,28 +331,28 @@ class ModelStore(context: Context) {
      * load that died with the note still there turns the drafter off for that model
      * for good, instead of crashing the same way on every launch.
      */
-    fun speculativeAllowed(id: String): Boolean = !prefs.getBoolean("spec_off_$id", false)
+    fun speculativeAllowed(id: String): Boolean = !device.getBoolean("spec_off_$id", false)
 
-    fun beginSpeculativeAttempt(id: String) = prefs.edit().putString("loading_spec", id).commit()
+    fun beginSpeculativeAttempt(id: String) = device.edit().putString("loading_spec", id).commit()
 
-    fun endSpeculativeAttempt() = prefs.edit().remove("loading_spec").commit()
+    fun endSpeculativeAttempt() = device.edit().remove("loading_spec").commit()
 
-    fun disableSpeculative(id: String) = prefs.edit().putBoolean("spec_off_$id", true).commit()
+    fun disableSpeculative(id: String) = device.edit().putBoolean("spec_off_$id", true).commit()
 
     /** Run once at launch: a crash during a drafter attempt blames the drafter. */
     fun blameCrashedSpeculativeAttempt() {
-        val id = prefs.getString("loading_spec", null) ?: return
-        if (lastLoadCrashed()) prefs.edit().putBoolean("spec_off_$id", true).apply()
-        prefs.edit().remove("loading_spec").apply()
+        val id = device.getString("loading_spec", null) ?: return
+        if (lastLoadCrashed()) device.edit().putBoolean("spec_off_$id", true).apply()
+        device.edit().remove("loading_spec").apply()
     }
 
     /** Clears the note without blocking; for startup, on the main thread. */
-    fun clearCrashMarker() = prefs.edit().putBoolean("loading", false).apply()
+    fun clearCrashMarker() = device.edit().putBoolean("loading", false).apply()
 
-    fun lastLoadCrashed(): Boolean = prefs.getBoolean("loading", false)
+    fun lastLoadCrashed(): Boolean = device.getBoolean("loading", false)
 
     /** Whether the load that crashed was trying the GPU. */
-    fun lastCrashWasGpu(): Boolean = prefs.getBoolean("loading_gpu", true)
+    fun lastCrashWasGpu(): Boolean = device.getBoolean("loading_gpu", true)
 
     fun setThemeMode(mode: ThemeMode) {
         themeMode = mode
@@ -358,9 +386,6 @@ class ModelStore(context: Context) {
     }
 
     fun installed(): Set<String> = Models.ALL.filter { isReady(it) }.map { it.id }.toSet()
-
-    /** Everything a model takes: the file, any partial download, and the runtime's cache. */
-    fun bytesOnDisk(): Long = Models.ALL.sumOf { bytesFor(it) }
 
     /**
      * Downloads a model, resuming from an interrupted `.part` file when there is one.
@@ -452,7 +477,7 @@ class ModelStore(context: Context) {
             currentCoroutineContext().ensureActive()
             if (target.exists()) target.delete()
             if (!partial.renameTo(target)) {
-                emit(failed(text(R.string.download_could_not_save)))
+                emit(failed(text(R.string.common_could_not_save_file)))
                 return@flow
             }
             stamp.delete()

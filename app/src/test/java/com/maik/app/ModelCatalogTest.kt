@@ -137,4 +137,51 @@ class ModelCatalogTest {
             assertTrue("${spec.id} top-p", spec.sampling.topP > 0.0 && spec.sampling.topP <= 1.0)
         }
     }
+
+    /* ---------- the setup screen's first pick ---------- */
+
+    private val gb = 1024L * 1024 * 1024
+
+    @Test
+    fun `an unknown memory total counts as enough`() {
+        Models.ALL.forEach { assertTrue(Models.fits(it, 0)) }
+    }
+
+    @Test
+    fun `a model fits from its own minimum up`() {
+        val e4b = Models.GEMMA_4_E4B
+        assertFalse(Models.fits(e4b, e4b.minRamBytes - 1))
+        assertTrue(Models.fits(e4b, e4b.minRamBytes))
+    }
+
+    @Test
+    fun `setup starts on the model it was opened for when it fits`() {
+        assertEquals(Models.GEMMA_4_E2B, Models.firstChoice(Models.GEMMA_4_E2B, 12 * gb))
+        assertEquals(Models.GEMMA_4_E4B, Models.firstChoice(Models.GEMMA_4_E4B, 12 * gb))
+    }
+
+    @Test
+    fun `setup falls back to one that fits rather than one that will not`() {
+        assertEquals(Models.GEMMA_4_E2B, Models.firstChoice(Models.GEMMA_4_E4B, 7 * gb))
+    }
+
+    @Test
+    fun `setup picks nothing when no model fits`() {
+        assertEquals(null, Models.firstChoice(Models.GEMMA_4_E4B, 2 * gb))
+    }
+
+    /* ---------- when Continue is offered ---------- */
+
+    @Test
+    fun `a reply that reached the cap, or nearly, was cut off`() {
+        assertTrue(ChatViewModel.hitReplyCap(768, 768))
+        assertTrue(ChatViewModel.hitReplyCap(765, 768))
+        assertTrue(ChatViewModel.hitReplyCap(800, 768))
+    }
+
+    @Test
+    fun `a reply that ended well short of the cap was not`() {
+        assertFalse(ChatViewModel.hitReplyCap(700, 768))
+        assertFalse(ChatViewModel.hitReplyCap(0, 768))
+    }
 }

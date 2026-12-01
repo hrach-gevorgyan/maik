@@ -22,10 +22,8 @@ import com.google.ai.edge.litertlm.SamplerConfig
 import com.google.ai.edge.litertlm.ThinkingConfig
 import com.maik.app.data.*
 import com.maik.app.engine.*
-import java.util.Locale
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
@@ -50,9 +48,6 @@ sealed interface Stage {
 enum class Fix { RESUME_DOWNLOAD, REDOWNLOAD, RETRY_LOAD }
 
 enum class Screen { List, Chat, Settings, Setup }
-
-/** Settings is a menu of pages, not one long scroll. */
-enum class SettingsPage { Root, Models, Appearance, Behaviour, Instructions, Storage, About }
 
 /** Which compute unit the loaded engine ended up on. */
 enum class Backend { GPU, CPU, NONE }
@@ -108,7 +103,6 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
         private set
 
     fun installedModels(): Set<String> = store.installed()
-    fun bytesOnDisk(): Long = store.bytesOnDisk()
 
     var screen by mutableStateOf(Screen.List)
         private set
@@ -129,11 +123,15 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
         busy = running
         LocalEngine.generating = running
     }
-    var backend by mutableStateOf(Backend.NONE)
-        private set
+    /** Only the speed line reads this, to name GPU or CPU. */
+    private var backend = Backend.NONE
     var query by mutableStateOf("")
 
-    var settingsPage by mutableStateOf(SettingsPage.Root)
+    /**
+     * Settings is one scroll; only Instructions, which needs a whole screen to type
+     * in, is a page of its own.
+     */
+    var instructionsOpen by mutableStateOf(false)
         private set
     var themeMode by mutableStateOf(ThemeMode.SYSTEM)
         private set
@@ -217,14 +215,22 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
     var askWhenLoaded by mutableStateOf<String?>(null)
         private set
 
+    /**
+     * Forgets the question waiting for the model, or only [chatId]'s when given. The
+     * message stays in the chat; it just won't be asked by itself once the model loads.
+     */
+    private fun clearQueuedQuestion(chatId: String? = null) {
+        if (chatId == null || askWhenLoaded == chatId) askWhenLoaded = null
+    }
+
     /** The chat the running reply belongs to, which is not always the one on screen. */
     var generatingId by mutableStateOf<String?>(null)
         private set
 
     /**
      * The longest reply the next conversation is allowed to write. Follows the
-     * Short/Detailed choice the user can see, not Keep cool: "Detailed" being cut
-     * short by an unrelated heat setting read as the model giving up.
+     * Short | Long choice the user can see, not Keep cool: "Long" being cut short
+     * by an unrelated heat setting read as the model giving up.
      */
     private val replyCap: Int get() = if (shortAnswers) SHORT_REPLY_TOKENS else LONG_REPLY_TOKENS
 
@@ -240,6 +246,13 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
     /** The model a chat is held with: whatever it pinned, else the current choice. */
     fun modelFor(convo: Conversation?): ModelSpec =
         convo?.modelId?.let { Models.byId(it) } ?: preferred()
+
+    /**
+     * The model the engine holds, or null. Not [Models.byId]: that falls back to the
+     * default, and an unknown id must not pass for a loaded model.
+     */
+    private fun loadedModel(): ModelSpec? =
+        LocalEngine.loadedId?.let { id -> Models.ALL.firstOrNull { it.id == id } }
 
     /** The chosen model, or one that's actually downloaded when the choice isn't. */
     private fun preferred(): ModelSpec {
@@ -300,11 +313,11 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
         if (store.lastLoadCrashed()) store.clearCrashMarker()
         if (crashedOnGpu) {
             store.setUseGpu(false)
-            android.widget.Toast.makeText(app, text(R.string.chat_gpu_crashed), android.widget.Toast.LENGTH_LONG).show()
+            toast(R.string.chat_gpu_crashed)
         }
         useGpu = store.useGpu
 
-        val warm = LocalEngine.loadedId?.let { id -> Models.ALL.firstOrNull { it.id == id } }
+        val warm = loadedModel()
         val downloadingId = DownloadBus.modelId.value
         when {
             // The model is still loaded from before this screen was recreated.
@@ -388,7 +401,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** Download screens opened from a settings page go back to that page. */
+    /** A download screen opened from Settings goes back to Settings. */
     private var setupOpenedFromSettings = false
 
     /** Opens the download screen for a model, without changing what new chats use. */
@@ -436,7 +449,6 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
     private fun modelArrived(model: ModelSpec) {
         val pin = pinChatAfterDownload
         pinChatAfterDownload = null
-        storageVersion++
         when {
             setupOpenedFromSettings -> {
                 setupOpenedFromSettings = false
@@ -460,45 +472,24 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun openSettings() {
-        modelsOpenedFromSetup = false
         rememberReturn()
-        settingsPage = SettingsPage.Root
+        instructionsOpen = false
         screen = Screen.Settings
     }
 
-    /** Straight to the model list, for "choose a different model" links. */
-    fun openModels() {
-        modelsOpenedFromSetup = screen == Screen.Setup
-        rememberReturn()
-        settingsPage = SettingsPage.Models
-        screen = Screen.Settings
+    fun openInstructions() {
+        instructionsOpen = true
     }
 
-    /** Models reached from the download screen goes back there, not into Settings. */
-    private var modelsOpenedFromSetup = false
-
-    /** Back out of the Models page, to wherever it was opened from. */
-    fun leaveModels() {
-        if (modelsOpenedFromSetup) {
-            modelsOpenedFromSetup = false
-            screen = Screen.Setup
-        } else {
-            settingsPage = SettingsPage.Root
-        }
+    fun closeInstructions() {
+        instructionsOpen = false
     }
 
-    fun openSettingsPage(page: SettingsPage) {
-        settingsPage = page
-    }
-
-    /** One step back. Settings pages return to the settings menu first. */
+    /** One step back. Instructions returns to the settings scroll first. */
     fun back() {
         when {
             pendingSwitch != null -> pendingSwitch = null
-            screen == Screen.Settings && settingsPage == SettingsPage.Models -> leaveModels()
-
-            screen == Screen.Settings && settingsPage != SettingsPage.Root ->
-                settingsPage = SettingsPage.Root
+            screen == Screen.Settings && instructionsOpen -> instructionsOpen = false
 
             screen == Screen.Setup && setupOpenedFromSettings -> {
                 setupOpenedFromSettings = false
@@ -520,7 +511,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
     fun open(id: String) {
         // Leaving a chat cancels its waiting question, as it stops a running reply:
         // otherwise the answer would stream into whichever chat is open by then.
-        if (askWhenLoaded != null && askWhenLoaded != id) askWhenLoaded = null
+        if (askWhenLoaded != id) clearQueuedQuestion()
         if (id != currentId) dropIfEmpty(currentId)
         stoppedForHeat = false
         if (busy && id != generatingId) stop()
@@ -530,7 +521,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
         screen = Screen.Chat
 
         val wanted = modelFor(convo)
-        val loaded = LocalEngine.loadedId?.let { loadedId -> Models.ALL.firstOrNull { it.id == loadedId } }
+        val loaded = loadedModel()
 
         // Mid-load, don't claim the old engine is ready; just follow the chat's model.
         if (loadingId != null) {
@@ -548,12 +539,12 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
         ensureEngineFor(wanted)
     }
 
-    /** Answers [pendingSwitch]: load the chat's own model, or carry on with the loaded one. */
     /** Closing the question without answering it leaves the chat exactly as it was. */
     fun dismissSwitch() {
         pendingSwitch = null
     }
 
+    /** Answers [pendingSwitch]: load the chat's own model, or carry on with the loaded one. */
     fun resolveSwitch(useChatModel: Boolean) {
         val choice = pendingSwitch ?: return
         pendingSwitch = null
@@ -568,7 +559,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
     fun newChat() {
         // Already in an empty chat: that is the new chat.
         if (screen == Screen.Chat && current?.messages?.isEmpty() == true) return
-        askWhenLoaded = null
+        clearQueuedQuestion()
         dropIfEmpty(currentId)
         stoppedForHeat = false
         if (busy) stop()
@@ -603,7 +594,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
     fun deleteMessage(index: Int, at: Long) {
         val convo = current ?: return
         if (busy || convo.messages.getOrNull(index)?.at != at) return
-        if (askWhenLoaded == convo.id) askWhenLoaded = null
+        clearQueuedQuestion(convo.id)
         // Your message and the reply it got go together; a reply with no question above it
         // would confuse both you and the model.
         val removeUpTo = if (convo.messages[index].fromUser) {
@@ -625,7 +616,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
         val convo = current ?: return
         val clean = text.trim()
         if (busy || clean.isEmpty() || convo.messages.getOrNull(index)?.at != at) return
-        if (askWhenLoaded == convo.id) askWhenLoaded = null
+        clearQueuedQuestion(convo.id)
         if (!convo.messages[index].fromUser) return
         val kept = convo.messages.take(index) + convo.messages[index].copy(text = clean)
         replace(convo.id) {
@@ -720,9 +711,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
         // The thread count is fixed when the engine is built, so it is rebuilt. A
         // reply being written is not stopped for it: the reload waits for the reply
         // to finish and drops the old conversation itself.
-        if (store.isReady(target) && (stage is Stage.Ready || stage is Stage.Broken || stage is Stage.Loading)) {
-            loadEngine(target, force = true)
-        }
+        rebuildEngine()
     }
 
     fun updateDebug(enabled: Boolean) {
@@ -734,6 +723,14 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
         store.setUseGpu(enabled)
         useGpu = enabled
         // The engine is rebuilt on the new backend; the loader drops the old one first.
+        rebuildEngine()
+    }
+
+    /**
+     * Reloads the target with the current engine settings, when one is loaded, loading
+     * or failed. Nothing is loaded for a model still downloading or not on the phone.
+     */
+    private fun rebuildEngine() {
         if (store.isReady(target) && (stage is Stage.Ready || stage is Stage.Broken || stage is Stage.Loading)) {
             loadEngine(target, force = true)
         }
@@ -854,6 +851,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
         }
         viewModelScope.launch {
             DownloadBus.events.collect { event ->
+                // Once per finished download; the effects below never bump it again.
                 if (event is Download.Done) storageVersion++
                 // Only the model this screen is waiting for; an event for another
                 // model must never knock over a chat that's using this one.
@@ -861,14 +859,14 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                 stage = next
                 when (effect) {
                     Effect.None -> Unit
-                    // Finished on the download screen: no "ready" stop. Straight on to
-                    // where the download was started from; see modelArrived.
+                    // Finished on the download screen: straight on to where the
+                    // download was started from; see modelArrived.
                     Effect.OpenChat -> modelArrived(target)
 
                     // A download finishing in the background is only loaded if the open chat
                     // is waiting for it; otherwise it would evict the model in use.
                     Effect.LoadTarget ->
-                        if (modelFor(current).id == target.id) ensureEngineFor(target) else storageVersion++
+                        if (modelFor(current).id == target.id) ensureEngineFor(target)
                 }
             }
         }
@@ -893,7 +891,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Deletes a model's file, unloading it first if it is the one in use. */
-    fun deleteModel(s: ModelSpec = target) {
+    fun deleteModel(s: ModelSpec) {
         // Never while any load runs: closing engines underneath it would break it.
         if (loadingId != null) return
         viewModelScope.launch {
@@ -909,11 +907,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
             }
             storageVersion++
             // Deleting gigabytes deserves a word back, not silence.
-            android.widget.Toast.makeText(
-                getApplication(),
-                text(R.string.settings_model_deleted, s.label, sizeText(freed)),
-                android.widget.Toast.LENGTH_SHORT
-            ).show()
+            toast(R.string.settings_model_deleted, s.label, sizeText(freed))
             if (s.id == target.id) stage = Stage.NeedsModel
         }
     }
@@ -942,14 +936,14 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                     stage = Stage.Ready
                     // A question that arrived while the model was away is asked now.
                     askWhenLoaded?.let { queued ->
-                        askWhenLoaded = null
+                        clearQueuedQuestion()
                         generate(queued, freshSession = true)
                     }
                 }
                 .onFailure { e ->
                     if (e is CancellationException) return@onFailure
                     // The queued question stays in the chat; the strip offers Try again.
-                    askWhenLoaded = null
+                    clearQueuedQuestion()
                     backend = Backend.NONE
                     stage = brokenFor(model, e)
                 }
@@ -980,9 +974,9 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
     /* ---------- generation ---------- */
 
     /**
-     * Sends a message. [withPhoto] is false for the one-tap follow-ups ("Shorter"),
-     * which are about the last answer: a photo attached for the next question must
-     * wait for that question, not ride along with "Make that shorter".
+     * Sends a message. [withPhoto] is false for "Continue", which is about the last
+     * answer: a photo attached for the next question must wait for that question,
+     * not ride along with "Please continue".
      */
     fun send(text: String, withPhoto: Boolean = true) {
         val photo = pendingPhoto.takeIf { withPhoto }
@@ -1015,7 +1009,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Asks the model to carry on from a reply that hit the length limit. */
     fun continueReply() {
-        send(text(R.string.chat_continue_prompt))
+        send(text(R.string.chat_continue_prompt), withPhoto = false)
     }
 
     /** Drops the last reply and asks again from the same point. */
@@ -1125,7 +1119,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                         reply.toString().trim().ifEmpty { "…" },
                         isError = false,
                         stats = statsFor(conversation, started, firstTokenAt, chunks),
-                        truncated = tokensWritten(conversation, chunks) >= replyCap - TRUNCATION_SLACK
+                        truncated = hitReplyCap(tokensWritten(conversation, chunks), replyCap)
                     )
                 }
             } catch (e: CancellationException) {
@@ -1146,13 +1140,10 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
      */
     fun stop() {
         // A question still waiting for the model is cancelled like a running reply.
-        if (askWhenLoaded != null) {
-            askWhenLoaded = null
-            if (!busy) return
-        }
+        clearQueuedQuestion()
         if (!busy) return
         val conversationId = generatingId ?: currentId ?: return
-        val partial = liveReply.toString().trim()
+        val partial = liveReply.toString()
         generatingId = null
         generation++
         runCatching { session?.cancelProcess() }
@@ -1177,14 +1168,21 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                 LocalEngine.closeConversation(cancelled)
             }
         }
-        if (partial.isNotEmpty()) {
-            replace(conversationId) {
-                it.copy(
-                    messages = it.messages + Message(partial, fromUser = false, stopped = true),
-                    updatedAt = System.currentTimeMillis()
-                )
-            }
-            persist()
+        keepPartialReply(conversationId, partial)
+    }
+
+    /** Keeps what a cut-off reply had written, marked as stopped. Nothing written, nothing kept. */
+    private fun keepPartialReply(conversationId: String, partial: String) {
+        val kept = partial.trim()
+        if (kept.isEmpty()) return
+        appendReply(conversationId, Message(kept, fromUser = false, stopped = true))
+        persist()
+    }
+
+    /** Adds a reply to a chat and marks the chat as just used. */
+    private fun appendReply(conversationId: String, reply: Message) {
+        replace(conversationId) {
+            it.copy(messages = it.messages + reply, updatedAt = System.currentTimeMillis())
         }
     }
 
@@ -1224,7 +1222,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                 // short enough that a looping model gives up rather than cooking.
                 maxOutputToken = replyCap,
                 // Each model is sampled the way its publisher says to — see Sampling.
-                // The seed changes each turn, so Regenerate really differs.
+                // The seed changes each turn, so Retry really differs.
                 samplerConfig = SamplerConfig(
                     topK = model.sampling.topK,
                     topP = model.sampling.topP,
@@ -1298,12 +1296,10 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
         streaming = ""
         markBusy(false)
         generatingId = null
-        replace(conversationId) {
-            it.copy(
-                messages = it.messages + Message(text, fromUser = false, isError = isError, stats = stats, truncated = truncated),
-                updatedAt = System.currentTimeMillis()
-            )
-        }
+        appendReply(
+            conversationId,
+            Message(text, fromUser = false, isError = isError, stats = stats, truncated = truncated)
+        )
         persist()
     }
 
@@ -1314,7 +1310,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
         getApplication<Application>().getString(id, *args)
 
     /** "2.6 GB", in the phone's own units and number format. */
-    fun sizeText(bytes: Long): String = android.text.format.Formatter.formatShortFileSize(getApplication(), bytes)
+    private fun sizeText(bytes: Long): String = android.text.format.Formatter.formatShortFileSize(getApplication(), bytes)
 
     /** Bytes already fetched of an unfinished download of [model]. */
     fun partialBytes(model: ModelSpec): Long = store.partialBytes(model)
@@ -1381,16 +1377,8 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
         // handed back under memory pressure.
         markBusy(false)
         // Whatever was written so far is kept, exactly as if Stop had been tapped.
-        if (wasBusy) {
-            val partial = liveReply.toString().trim()
-            val owner = generatingId
-            if (partial.isNotEmpty() && owner != null) {
-                replace(owner) {
-                    it.copy(messages = it.messages + Message(partial, fromUser = false), updatedAt = System.currentTimeMillis())
-                }
-                persist()
-            }
-        }
+        val owner = generatingId
+        if (wasBusy && owner != null) keepPartialReply(owner, liveReply.toString())
         // The engine stays loaded for the next screen. Only the conversation goes.
         val old = session ?: return
         session = null
@@ -1414,12 +1402,10 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
         private const val PUBLISH_EVERY_MS = 160L
 
         /**
-         * Room to finish the thought.
-         *
-         * This used to be 384, which is about 280 words: enough for a paragraph and
-         * not enough to work anything out, so answers were cut off mid-explanation and
-         * the model read as stupid when it was simply interrupted. A reply that ends
-         * on its own costs less than one the user has to ask for twice.
+         * Room to finish the thought. Much less and answers are cut off
+         * mid-explanation, so the model reads as stupid when it was simply
+         * interrupted. A reply that ends on its own costs less than one the user has
+         * to ask for twice.
          */
         private const val SHORT_REPLY_TOKENS = 768
 
@@ -1427,5 +1413,8 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
 
         /** Pieces arrive a token or two at a time; this close to the cap, it was the cap. */
         private const val TRUNCATION_SLACK = 4
+
+        /** Whether a reply of [tokens] stopped at [cap] rather than ending on its own, so Continue is offered. */
+        internal fun hitReplyCap(tokens: Int, cap: Int): Boolean = tokens >= cap - TRUNCATION_SLACK
     }
 }

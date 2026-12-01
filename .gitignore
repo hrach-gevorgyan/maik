@@ -31,3 +31,9 @@ Thumbs.db
 
 # Temporary worktrees used by helper agents.
 .claude/worktrees/
+
+# Per-machine Claude Code settings.
+.claude/settings.local.json
+
+# Python bytecode from tools/.
+__pycache__/

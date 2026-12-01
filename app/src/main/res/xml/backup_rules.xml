@@ -5,4 +5,5 @@
     <exclude domain="file" path="litertlm-cache/" />
     <exclude domain="file" path="images/" />
     <exclude domain="file" path="conversations.json" />
+    <exclude domain="sharedpref" path="maik_device.xml" />
 </full-backup-content>

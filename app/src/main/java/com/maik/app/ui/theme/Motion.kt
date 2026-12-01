@@ -3,9 +3,7 @@ package com.maik.app.ui.theme
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -25,12 +23,6 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalHapticFeedback
-import com.maik.app.*
-import com.maik.app.data.*
-import com.maik.app.engine.*
-import kotlinx.coroutines.delay
 
 /**
  * Motion, gathered in one place so the app moves consistently.
@@ -83,14 +75,10 @@ fun Modifier.pressable(source: MutableInteractionSource): Modifier = composed {
 @Composable
 fun RisesIn(
     key: Any?,
-    delayMillis: Int = 0,
     content: @Composable () -> Unit
 ) {
     var shown by remember(key) { mutableStateOf(false) }
-    LaunchedEffect(key) {
-        if (delayMillis > 0) delay(delayMillis.toLong())
-        shown = true
-    }
+    LaunchedEffect(key) { shown = true }
     AnimatedVisibility(
         visible = shown,
         enter = fadeIn(tween(Motion.NORMAL)) +

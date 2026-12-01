@@ -1,7 +1,9 @@
 package com.maik.app.ui.chat
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -9,9 +11,11 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentWidth
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -23,8 +27,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.foundation.clickable
-import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
@@ -33,11 +35,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.maik.app.*
 import com.maik.app.R
-import com.maik.app.data.*
-import com.maik.app.engine.*
-import com.maik.app.ui.theme.*
+import com.maik.app.ui.components.TextAction
+import com.maik.app.ui.theme.Corners
 
 /**
  * Just enough Markdown for what a small model actually emits: fenced code,
@@ -139,8 +139,16 @@ private val HEADING = Regex("^(#{1,6})\\s+(.*)$")
 
 private val ORDERED = Regex("^\\d+[.)] .*")
 
-/** `**bold**`, `*italic*`, `_italic_` and `` `code` `` inside a run of text. */
-fun inlineMarkdown(source: String, codeColor: Color): AnnotatedString = buildAnnotatedString {
+/**
+ * `**bold**`, `*italic*`, `_italic_` and `` `code` `` inside a run of text. Code is
+ * set in [codeColor] on a [codeBackground] tint, so it reads as code without borrowing
+ * the accent colour.
+ */
+fun inlineMarkdown(
+    source: String,
+    codeColor: Color,
+    codeBackground: Color = Color.Unspecified
+): AnnotatedString = buildAnnotatedString {
     var i = 0
     while (i < source.length) {
         // Checked in place: copying the rest of the string at every character made a
@@ -178,7 +186,8 @@ fun inlineMarkdown(source: String, codeColor: Color): AnnotatedString = buildAnn
                 SpanStyle(
                     fontFamily = FontFamily.Monospace,
                     fontSize = 14.sp,
-                    color = codeColor
+                    color = codeColor,
+                    background = codeBackground
                 )
             ) { append(inner) }
         }
@@ -197,20 +206,40 @@ fun MarkdownText(source: String, color: Color, modifier: Modifier = Modifier) {
     val headBlocks = remember(head) { parseMarkdown(head) }
     val blocks = remember(headBlocks, tail) { headBlocks + parseMarkdown(tail) }
     val scheme = MaterialTheme.colorScheme
-    val codeColor = scheme.primary
+    val codeColor = scheme.onSurface
+    val codeBackground = scheme.surfaceVariant
+    fun styled(text: String) = inlineMarkdown(text, codeColor, codeBackground)
+    val body = MaterialTheme.typography.bodyLarge
+    // The marker box is one line tall, so the dot or number centres on the first line
+    // of its item however many lines the item wraps to.
+    val lineHeight = with(LocalDensity.current) { body.lineHeight.toDp() }
 
     Column(modifier) {
         blocks.forEachIndexed { index, block ->
-            if (index > 0) Spacer(Modifier.height(if (block is Block.Bullet) 4.dp else 10.dp))
+            if (index > 0) {
+                val previous = blocks[index - 1]
+                Spacer(
+                    Modifier.height(
+                        when {
+                            // Room above a heading groups it with what follows, not
+                            // with what came before.
+                            block is Block.Heading -> 18.dp
+                            previous is Block.Heading -> 8.dp
+                            block is Block.Bullet && previous is Block.Bullet -> 6.dp
+                            else -> 14.dp
+                        }
+                    )
+                )
+            }
             when (block) {
                 is Block.Paragraph -> Text(
-                    remember(block.text, codeColor) { inlineMarkdown(block.text, codeColor) },
-                    style = MaterialTheme.typography.bodyLarge,
+                    remember(block.text, codeColor, codeBackground) { styled(block.text) },
+                    style = body,
                     color = color
                 )
 
                 is Block.Heading -> Text(
-                    remember(block.text, codeColor) { inlineMarkdown(block.text, codeColor) },
+                    remember(block.text, codeColor, codeBackground) { styled(block.text) },
                     style = MaterialTheme.typography.bodyLarge.copy(
                         fontWeight = FontWeight(700),
                         fontSize = when (block.level) {
@@ -223,15 +252,33 @@ fun MarkdownText(source: String, color: Color, modifier: Modifier = Modifier) {
                 )
 
                 is Block.Bullet -> Row {
-                    Text(
-                        block.ordinal?.let { "$it." } ?: "•",
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = color.copy(alpha = 0.5f)
-                    )
+                    // One fixed 20 dp marker box for dots and numbers alike, numbers set
+                    // flush right, so "9." and "10." line up and every item's text starts
+                    // on the same edge. A typed "•" sat at whatever height the font gave it.
+                    Box(
+                        Modifier.width(20.dp).height(lineHeight),
+                        contentAlignment = Alignment.CenterEnd
+                    ) {
+                        val marker = color.copy(alpha = 0.5f)
+                        if (block.ordinal == null) {
+                            Canvas(Modifier.padding(end = 4.dp).size(5.dp)) { drawCircle(marker) }
+                        } else {
+                            Text(
+                                "${block.ordinal}.",
+                                style = body.copy(fontFeatureSettings = "tnum"),
+                                color = marker,
+                                maxLines = 1,
+                                softWrap = false,
+                                // A three-digit number may reach left past the box rather
+                                // than wrap.
+                                modifier = Modifier.wrapContentWidth(Alignment.End, unbounded = true)
+                            )
+                        }
+                    }
                     Spacer(Modifier.width(8.dp))
                     Text(
-                        remember(block.text, codeColor) { inlineMarkdown(block.text, codeColor) },
-                        style = MaterialTheme.typography.bodyLarge,
+                        remember(block.text, codeColor, codeBackground) { styled(block.text) },
+                        style = body,
                         color = color
                     )
                 }
@@ -239,7 +286,7 @@ fun MarkdownText(source: String, color: Color, modifier: Modifier = Modifier) {
                 is Block.Code -> Column(
                     Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
+                        .clip(Corners.small)
                         .background(scheme.onSurface.copy(alpha = 0.07f))
                         .padding(PaddingValues(12.dp))
                 ) {
@@ -252,20 +299,10 @@ fun MarkdownText(source: String, color: Color, modifier: Modifier = Modifier) {
                             modifier = Modifier.weight(1f)
                         )
                         val context = LocalContext.current
-                        val buzz = tap()
-                        val copyCode = androidx.compose.ui.res.stringResource(com.maik.app.R.string.chat_copy_code)
-                        Text(
+                        TextAction(
                             stringResource(R.string.chat_copy),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = scheme.primary,
-                            modifier = Modifier
-                                .minimumInteractiveComponentSize()
-                                .clip(RoundedCornerShape(8.dp))
-                                .clickable(role = androidx.compose.ui.semantics.Role.Button, onClickLabel = copyCode) {
-                                    buzz()
-                                    copyToClipboard(context, block.text)
-                                }
-                                .padding(horizontal = 8.dp, vertical = 6.dp)
+                            onClick = { copyToClipboard(context, block.text) },
+                            onClickLabel = stringResource(R.string.chat_copy_code)
                         )
                     }
                     Spacer(Modifier.height(6.dp))

@@ -38,7 +38,10 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: lint-report
-          path: app/build/reports/lint-results-debug.html
+          # Both: release lint runs against the shrunk build and can find what debug does not.
+          path: |
+            app/build/reports/lint-results-debug.html
+            app/build/reports/lint-results-release.html
           retention-days: 14
 
       - name: Publish test results

@@ -20,23 +20,27 @@ TIMEOUT = 240
 
 
 def read_catalogue():
-    """Pull every model URL and its declared size out of the Kotlin source."""
+    """Pull every model URL and its declared size out of the Kotlin source.
+
+    A catalogue entry whose URL cannot be read is reported, never skipped: a skipped
+    entry is a model that ships without anyone having looked at its file.
+    """
     with open(SOURCE, encoding="utf-8") as handle:
         text = handle.read()
 
     specs = []
-    for block in re.findall(r"ModelSpec\((.*?)\n    \)", text, re.S):
-        url = re.search(r'url\s*=\s*"([^"]+)"\s*\+\s*\n\s*"([^"]+)"', block)
-        if not url:
-            continue
+    # "= ModelSpec(" matches the catalogue entries, not the data class declaration.
+    for block in re.findall(r"=\s*ModelSpec\((.*?)\n    \)", text, re.S):
         label = re.search(r'label\s*=\s*"([^"]+)"', block)
+        params = re.search(r'params\s*=\s*"([^"]+)"', block)
         size = re.search(r"approxBytes\s*=\s*([\d_]+)L", block)
-        context = re.search(r"contextTokens\s*=\s*(\d+)", block)
+        # One string literal, or several joined with "+" across lines.
+        url = re.search(r'url\s*=\s*("[^"]*"(?:\s*\+\s*"[^"]*")*)', block)
         specs.append({
             "label": label.group(1) if label else "?",
-            "url": url.group(1) + url.group(2),
+            "params": params.group(1) if params else "?",
+            "url": "".join(re.findall(r'"([^"]*)"', url.group(1))) if url else None,
             "bytes": int(size.group(1).replace("_", "")) if size else 0,
-            "context": int(context.group(1)) if context else 0,
         })
     return specs
 
@@ -98,7 +102,11 @@ def main():
     failed = False
     for spec in specs:
         print("=" * 66)
-        print(spec["label"])
+        print("%s (%s)" % (spec["label"], spec["params"]))
+        if not spec["url"]:
+            print("  ERROR  no url this script can read in the ModelSpec block")
+            failed = True
+            continue
         try:
             problems, total = check(spec)
         except Exception as error:  # noqa: BLE001 - report, do not mask

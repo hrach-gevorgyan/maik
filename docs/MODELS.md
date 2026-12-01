@@ -12,8 +12,8 @@ app's own process. The catalogue lives in
 
 | Model | Download | Context | License | Character |
 |---|---|---|---|---|
-| **Gemma 4 E4B** — default with 10 GB+ RAM | 3.7 GB | 4096 | Apache 2.0 | Twice E2B's effective size. Vision and audio encoders in the bundle |
-| **Gemma 4 E2B** — default otherwise | 2.6 GB | 4096 | Apache 2.0 | Google's on-device model. Quick, and sees photos |
+| **Smart** — Gemma 4 E4B, default with 10 GB+ RAM | 3.7 GB | 4096 | Apache 2.0 | Twice E2B's effective size. Vision and audio encoders in the bundle |
+| **Fast** — Gemma 4 E2B, default otherwise | 2.6 GB | 4096 | Apache 2.0 | Google's on-device model. Quick, and sees photos |
 
 Each stays on disk once fetched. A conversation remembers the model it started with,
 and maik asks before answering an old chat with a different one.
@@ -67,7 +67,7 @@ it passes.**
 
 1. Add a `ModelSpec` to `Models` with a pinned URL, the exact byte size, and the
    SHA-256 that Hugging Face lists for the LFS object.
-2. Add its one-line blurb to `strings.xml`.
+2. Add its one-line blurb and speed word to `strings.xml`, and point the spec's `blurbRes` and `speedRes` at them — every screen reads them from the spec.
 3. Set `vision = true` only if the bundle really carries an image encoder — check for
    a `tf_lite_vision_encoder` section in the first hundred kilobytes.
 4. Set `heavy = true` if the phone warms noticeably while it answers.
@@ -97,4 +97,4 @@ Two things maik does control:
 
   The runtime exposes only temperature, top-k and top-p — no min-p, no repetition
   penalty — so recommendations that rely on those are adapted, and the table says how.
-  A unit test pins the Gemma values. The seed changes every turn so Regenerate differs.
+  A unit test pins the Gemma values. The seed changes every turn so Retry gives a different answer.

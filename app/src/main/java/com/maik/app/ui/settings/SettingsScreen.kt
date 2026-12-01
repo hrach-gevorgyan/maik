@@ -19,18 +19,13 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
@@ -44,13 +39,14 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.maik.app.*
 import com.maik.app.R
 import com.maik.app.BuildConfig
 import com.maik.app.data.*
-import com.maik.app.ui.chat.toast
 import com.maik.app.ui.components.*
 import com.maik.app.ui.theme.*
 import kotlinx.coroutines.Dispatchers
@@ -71,9 +67,7 @@ fun SettingsScreen(vm: ChatViewModel) {
     var licencesOpen by rememberSaveable { mutableStateOf(false) }
 
     AnimatedContent(
-        // Root, Models and the retired pages all show the same scroll, so moving
-        // between them is not a page change and should not animate like one.
-        targetState = vm.settingsPage == SettingsPage.Instructions,
+        targetState = vm.instructionsOpen,
         transitionSpec = { if (targetState) forward() else backward() },
         label = "settings"
     ) { instructions ->
@@ -113,17 +107,6 @@ private fun SettingsList(
     val installed = remember(vm.storageVersion) { vm.installedModels() }
     val ram = remember { vm.totalRamBytes() }
 
-    // "Choose a different model" links arrive as the Models page. The model section is
-    // at the top, so showing it means scrolling there.
-    val fromModelsLink = vm.settingsPage == SettingsPage.Models
-    LaunchedEffect(fromModelsLink) { if (fromModelsLink) scroll.animateScrollTo(0) }
-    // Root and Models look the same, so one back should leave both. Without this, back
-    // from Models would land on Root and seem to do nothing.
-    BackHandler(enabled = fromModelsLink) {
-        vm.leaveModels()
-        if (vm.screen == Screen.Settings) vm.back()
-    }
-
     val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
         scope.launch {
@@ -135,7 +118,7 @@ private fun SettingsList(
                     context.contentResolver.openOutputStream(uri)?.use { it.write(json.toByteArray()) } != null
                 }.getOrDefault(false)
             }
-            toast(context, context.getString(if (ok) R.string.settings_backup_done else R.string.settings_backup_failed))
+            toast(context, context.getString(if (ok) R.string.settings_backup_done else R.string.common_could_not_save_file))
         }
     }
     val open = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -158,14 +141,7 @@ private fun SettingsList(
     Column(Modifier.fillMaxSize()) {
         TopBar(
             title = stringResource(R.string.settings_settings),
-            onBack = {
-                if (fromModelsLink) {
-                    vm.leaveModels()
-                    if (vm.screen == Screen.Settings) vm.openList()
-                } else {
-                    vm.openList()
-                }
-            }
+            onBack = vm::openList
         )
         Column(
             Modifier
@@ -173,7 +149,7 @@ private fun SettingsList(
                 .verticalScroll(scroll)
                 .padding(horizontal = 20.dp)
         ) {
-            Spacer(Modifier.height(20.dp))
+            Spacer(Modifier.height(16.dp))
 
             Section(stringResource(R.string.settings_section_model)) {
                 Models.ALL.forEach { model ->
@@ -184,7 +160,7 @@ private fun SettingsList(
                         tooLittleRam = ram in 1 until model.minRamBytes,
                         onDelete = { confirmDelete = model }
                     )
-                    Spacer(Modifier.height(10.dp))
+                    Spacer(Modifier.height(8.dp))
                 }
             }
 
@@ -198,7 +174,7 @@ private fun SettingsList(
                             flat.length > 46 -> flat.take(46).trimEnd() + "…"
                             else -> flat
                         },
-                        onClick = { vm.openSettingsPage(SettingsPage.Instructions) }
+                        onClick = vm::openInstructions
                     )
                 }
             }
@@ -207,7 +183,7 @@ private fun SettingsList(
                 SettingsCard {
                     SwitchRow(
                         title = stringResource(R.string.settings_keep_cool),
-                        detail = stringResource(R.string.settings_keep_cool_detail),
+                        detail = stringResource(R.string.settings_keep_cool_detail_short),
                         checked = vm.keepCool,
                         onChange = vm::updateKeepCool
                     )
@@ -243,7 +219,7 @@ private fun SettingsList(
                     }
                 }
                 Spacer(Modifier.height(8.dp))
-                Hint(stringResource(R.string.settings_backup_explainer), Modifier.padding(horizontal = 4.dp))
+                Hint(stringResource(R.string.settings_backup_note))
             }
 
             Section(stringResource(R.string.settings_section_about)) {
@@ -275,7 +251,7 @@ private fun SettingsList(
                             Spacer(Modifier.height(8.dp))
                             Hint(stringResource(R.string.settings_licence_note))
                             Spacer(Modifier.height(4.dp))
-                            RowAction(stringResource(R.string.settings_source_code)) {
+                            TextAction(stringResource(R.string.settings_source_code), color = scheme.primary, onClick = {
                                 runCatching<Unit> {
                                     context.startActivity(
                                         android.content.Intent(
@@ -284,7 +260,7 @@ private fun SettingsList(
                                         )
                                     )
                                 }
-                            }
+                            })
                         }
                     }
                 }
@@ -317,60 +293,39 @@ private fun SettingsList(
                     }
                 }
             }
+            // The root already pads for the navigation bar; padding again here left a
+            // double gap at the bottom.
             Spacer(Modifier.height(32.dp))
-            Spacer(Modifier.navigationBarsPadding())
         }
     }
 
     confirmDelete?.let { model ->
-        AlertDialog(
-            onDismissRequest = { confirmDelete = null },
-            containerColor = scheme.surfaceVariant,
-            title = { DialogTitle(stringResource(R.string.settings_delete_model_title, model.label)) },
-            text = {
-                Text(
-                    stringResource(R.string.settings_delete_model_detail, fileSize(model.approxBytes)),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = scheme.onSurfaceVariant
-                )
+        MaikDialog(
+            title = stringResource(R.string.settings_delete_model_title, model.label),
+            onDismiss = { confirmDelete = null },
+            text = stringResource(R.string.settings_delete_model_detail, fileSize(model.approxBytes)),
+            confirmLabel = stringResource(R.string.settings_delete),
+            onConfirm = {
+                vm.deleteModel(model)
+                confirmDelete = null
             },
-            confirmButton = {
-                TextButton(onClick = {
-                    vm.deleteModel(model)
-                    confirmDelete = null
-                }) { Text(stringResource(R.string.settings_delete), color = scheme.error) }
-            },
-            dismissButton = {
-                TextButton(onClick = { confirmDelete = null }) {
-                    Text(stringResource(R.string.settings_cancel), color = scheme.onSurfaceVariant)
-                }
-            }
+            destructive = true,
+            dismissLabel = stringResource(R.string.settings_cancel)
         )
     }
 
     if (confirmWipe) {
-        AlertDialog(
-            onDismissRequest = { confirmWipe = false },
-            containerColor = scheme.surfaceVariant,
-            title = { DialogTitle(stringResource(R.string.settings_delete_all_title)) },
-            text = {
-                Text(
-                    stringResource(R.string.settings_delete_all_detail),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = scheme.onSurfaceVariant
-                )
+        MaikDialog(
+            title = stringResource(R.string.settings_delete_all_title),
+            onDismiss = { confirmWipe = false },
+            text = stringResource(R.string.settings_delete_all_detail),
+            confirmLabel = stringResource(R.string.settings_delete_all),
+            onConfirm = {
+                vm.deleteAll()
+                confirmWipe = false
             },
-            confirmButton = {
-                TextButton(onClick = {
-                    vm.deleteAll()
-                    confirmWipe = false
-                }) { Text(stringResource(R.string.settings_delete_all), color = scheme.error) }
-            },
-            dismissButton = {
-                TextButton(onClick = { confirmWipe = false }) {
-                    Text(stringResource(R.string.settings_cancel), color = scheme.onSurfaceVariant)
-                }
-            }
+            destructive = true,
+            dismissLabel = stringResource(R.string.settings_cancel)
         )
     }
 }
@@ -396,7 +351,8 @@ private fun ModelCard(
     val progress by DownloadBus.progress.collectAsState()
     val downloading = running && downloadingId == model.id
     val inUse = installed && vm.spec.id == model.id
-    val fraction = progress?.let { if (it.total > 0) it.bytes.toFloat() / it.total else 0f } ?: 0f
+    // The same sum the chat's status strip shows, so the two never disagree.
+    val fraction = progress?.let { Stage.Downloading(it.bytes, it.total).fraction } ?: 0f
     val partial = remember(vm.storageVersion, downloading) { vm.partialBytes(model) }
     val buzz = tap()
 
@@ -412,16 +368,14 @@ private fun ModelCard(
         else -> null
     }
 
-    val borderColor by animateColorAsState(
-        if (inUse) scheme.primary else Color.Transparent, tween(Motion.NORMAL), label = "modelBorder"
-    )
+    // The model in use is marked by its "In use" tag alone; a thick acid border round
+    // the whole card shouted louder than anything else in Settings.
     Column(
         Modifier
             .fillMaxWidth()
             .animateContentSize(tween(Motion.NORMAL))
             .clip(Corners.card)
             .background(scheme.surfaceVariant)
-            .border(2.dp, borderColor, Corners.card)
             .then(
                 if (action != null) {
                     Modifier.clickable(onClickLabel = actionLabel, role = Role.Button) {
@@ -435,7 +389,7 @@ private fun ModelCard(
             .padding(16.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(model.label, style = MaterialTheme.typography.titleMedium, color = scheme.onSurface)
+            Text(model.label, style = rowTitle, color = scheme.onSurface)
             Spacer(Modifier.weight(1f))
             when {
                 inUse -> Tag(stringResource(R.string.settings_in_use), scheme.primary)
@@ -465,7 +419,8 @@ private fun ModelCard(
                 progress = { fraction },
                 modifier = Modifier.fillMaxWidth(),
                 color = scheme.primary,
-                trackColor = scheme.outline
+                // The page colour, so the track shows on the filled card.
+                trackColor = scheme.background
             )
         }
 
@@ -487,12 +442,12 @@ private fun ModelCard(
             }
             Spacer(Modifier.weight(1f))
             if (installed && !downloading && !vm.isLoadingModel) {
-                RowAction(stringResource(R.string.settings_delete), scheme.error, onDelete)
+                TextAction(stringResource(R.string.settings_delete), onDelete, color = scheme.error)
             }
         }
         if (!installed && !downloading && partial > 0) {
             Hint(stringResource(R.string.settings_partial_present, fileSize(partial), fileSize(model.approxBytes)))
-            RowAction(stringResource(R.string.settings_remove_partial), scheme.error) { vm.removePartialDownload(model) }
+            TextAction(stringResource(R.string.settings_remove_partial), color = scheme.error, onClick = { vm.removePartialDownload(model) })
         }
         if (installed && vm.isLoadingModel) {
             Hint(stringResource(R.string.settings_wait_for_load))
@@ -505,46 +460,16 @@ private fun ModelCard(
 /** Three choices of one kind, so one control: a row of segments, one lit. */
 @Composable
 private fun ThemePicker(selected: ThemeMode, onSelect: (ThemeMode) -> Unit) {
-    val scheme = MaterialTheme.colorScheme
-    val buzz = tap()
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .clip(Corners.pill)
-            .background(scheme.surfaceVariant)
-            .padding(4.dp)
-            .selectableGroup()
-    ) {
-        listOf(
+    Segmented(
+        options = listOf(
             ThemeMode.SYSTEM to stringResource(R.string.settings_theme_system),
             ThemeMode.DARK to stringResource(R.string.settings_dark),
             ThemeMode.LIGHT to stringResource(R.string.settings_light)
-        ).forEach { (mode, label) ->
-            val on = selected == mode
-            val fill by animateColorAsState(
-                if (on) scheme.primary else Color.Transparent, tween(Motion.NORMAL), label = "segment"
-            )
-            val ink by animateColorAsState(
-                if (on) scheme.onPrimary else scheme.onSurface, tween(Motion.NORMAL), label = "segmentText"
-            )
-            Box(
-                Modifier
-                    .weight(1f)
-                    .heightIn(min = 48.dp)
-                    .clip(Corners.pill)
-                    .background(fill)
-                    .selectable(selected = on, role = Role.RadioButton) {
-                        if (!on) {
-                            buzz()
-                            onSelect(mode)
-                        }
-                    },
-                contentAlignment = Alignment.Center
-            ) {
-                Text(label, style = MaterialTheme.typography.labelLarge, color = ink)
-            }
-        }
-    }
+        ),
+        selected = selected,
+        onSelect = onSelect,
+        fillWidth = true
+    )
 }
 
 /* ---------- instructions ---------- */
@@ -561,10 +486,10 @@ private fun InstructionsPage(vm: ChatViewModel) {
             vm.updateSystemPrompt(draft)
             toast(context, context.getString(R.string.settings_instructions_saved))
         }
-        vm.openSettingsPage(SettingsPage.Root)
+        vm.closeInstructions()
     }
     // Only while this is the page: during the exit animation it is still composed.
-    BackHandler(enabled = vm.settingsPage == SettingsPage.Instructions) { leave() }
+    BackHandler(enabled = vm.instructionsOpen) { leave() }
 
     Column(Modifier.fillMaxSize()) {
         TopBar(title = stringResource(R.string.settings_instructions), onBack = ::leave)
@@ -588,7 +513,11 @@ private fun InstructionsPage(vm: ChatViewModel) {
                 Hint(pluralStringResource(R.plurals.settings_character_count, draft.length, draft.length))
                 Spacer(Modifier.weight(1f))
                 if (draft != DEFAULT_SYSTEM_PROMPT) {
-                    RowAction(stringResource(R.string.settings_reset)) { draft = DEFAULT_SYSTEM_PROMPT }
+                    TextAction(
+                        stringResource(R.string.settings_reset),
+                        color = MaterialTheme.colorScheme.primary,
+                        onClick = { draft = DEFAULT_SYSTEM_PROMPT }
+                    )
                 }
             }
             Spacer(Modifier.height(14.dp))
@@ -608,11 +537,19 @@ private val LICENCES = listOf(
     "Gemma 4 E4B, E2B" to "Apache 2.0, Google"
 )
 
+/**
+ * Row titles: 16 sp at weight 500. Weight 600 (titleMedium) is kept for the screen
+ * title in the top bar, so the rows don't all shout at the same volume as it.
+ */
+private val rowTitle: TextStyle
+    @Composable get() = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight(500))
+
 /** A small caps tag over a group, and the same gap below every group. */
 @Composable
 private fun Section(title: String, content: @Composable ColumnScope.() -> Unit) {
     Column {
-        SectionTag(title, Modifier.padding(horizontal = 4.dp))
+        // On the cards' own left edge, so the whole page keeps one 20 dp line.
+        SectionTag(title)
         Spacer(Modifier.height(8.dp))
         content()
         Spacer(Modifier.height(24.dp))
@@ -692,7 +629,7 @@ private fun SwitchRow(
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.titleMedium, color = scheme.onSurface)
+            Text(title, style = rowTitle, color = scheme.onSurface)
             if (detail != null) {
                 Spacer(Modifier.height(2.dp))
                 Hint(detail)
@@ -731,7 +668,7 @@ private fun NavRow(title: String, detail: String, onClick: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.titleMedium, color = scheme.onSurface)
+            Text(title, style = rowTitle, color = scheme.onSurface)
             Spacer(Modifier.height(2.dp))
             Text(
                 detail,
@@ -756,7 +693,7 @@ private fun ActionRow(
     val buzz = tap()
     Text(
         title,
-        style = MaterialTheme.typography.titleMedium,
+        style = rowTitle,
         color = color,
         modifier = Modifier
             .fillMaxWidth()
@@ -782,7 +719,7 @@ private fun ExpandRow(title: String, open: Boolean, onToggle: () -> Unit) {
     ) {
         Text(
             title,
-            style = MaterialTheme.typography.titleMedium,
+            style = rowTitle,
             color = MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.weight(1f)
         )
@@ -798,8 +735,7 @@ private fun ExpandHeading(title: String, open: Boolean, onToggle: () -> Unit) {
             .fillMaxWidth()
             .heightIn(min = 48.dp)
             .clip(Corners.small)
-            .expandable(open, onToggle)
-            .padding(horizontal = 4.dp),
+            .expandable(open, onToggle),
         verticalAlignment = Alignment.CenterVertically
     ) {
         SectionTag(title, Modifier.weight(1f))
@@ -852,26 +788,4 @@ private fun LicenceLine(what: String, licence: String) {
         )
         Hint(licence)
     }
-}
-
-@Composable
-private fun RowAction(
-    label: String,
-    color: Color = MaterialTheme.colorScheme.primary,
-    onClick: () -> Unit
-) {
-    val buzz = tap()
-    Text(
-        label,
-        style = MaterialTheme.typography.labelLarge,
-        color = color,
-        modifier = Modifier
-            .minimumInteractiveComponentSize()
-            .clip(Corners.small)
-            .clickable(role = Role.Button) {
-                buzz()
-                onClick()
-            }
-            .padding(horizontal = 12.dp, vertical = 14.dp)
-    )
 }

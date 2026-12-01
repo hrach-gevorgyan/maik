@@ -1,8 +1,6 @@
 package com.maik.app
 
 import com.maik.app.data.*
-import com.maik.app.engine.*
-import com.maik.app.ui.chat.*
 import android.content.Context
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -36,15 +34,16 @@ class GoldenTest {
         private lateinit var context: Context
         private lateinit var store: ModelStore
 
-        // Not a model the app offers any more, on purpose: the CI emulator has 4 GB of
-        // RAM and a time limit, and even Gemma E2B's 2.6 GB would risk both. This
+        // Not a model the app offers, on purpose: the CI emulator has 6 GB of RAM and
+        // a time limit, and even Gemma E2B's 2.6 GB would risk both. This 0.7 GB one
         // proves the runtime, the bundle format and the download-and-load path end to
         // end; the Gemma files themselves are checked by verify_models.py.
         private val spec = ModelSpec(
             id = "lfm2.5-1.2b-instruct-int4",
             label = "LFM2.5 1.2B (test only)",
             params = "1.2B · int4",
-            blurbRes = com.maik.app.R.string.model_blurb_gemma,
+            blurbRes = com.maik.app.R.string.model_blurb_gemma_e2b,
+            speedRes = com.maik.app.R.string.model_speed_quick,
             url = "https://huggingface.co/litert-community/LFM2.5-1.2B-Instruct/" +
                 "resolve/eb5e75a985a46b5d5707282539d985fdd34e2a10/LFM2.5-1.2B-Instruct_int4.litertlm",
             approxBytes = 736_015_744L,
@@ -53,7 +52,7 @@ class GoldenTest {
             sha256 = "a28b5c59ac204e2e51c1f98d2d6db6982f0e12da59a268fe498edcb33237e906"
         )
 
-        /** Loaded once for the whole class: reading 2 GB per question is not a test. */
+        /** Loaded once for the whole class: reading the model again per question is not a test. */
         private var engine: Engine? = null
 
         @BeforeClass

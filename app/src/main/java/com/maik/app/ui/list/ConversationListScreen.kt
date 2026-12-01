@@ -1,30 +1,31 @@
 package com.maik.app.ui.list
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.CustomAccessibilityAction
@@ -47,7 +48,6 @@ import androidx.compose.ui.unit.dp
 import com.maik.app.*
 import com.maik.app.R
 import com.maik.app.data.*
-import com.maik.app.engine.*
 import com.maik.app.ui.chat.shareText
 import com.maik.app.ui.components.*
 import com.maik.app.ui.theme.*
@@ -64,15 +64,16 @@ fun ConversationListScreen(vm: ChatViewModel) {
     var confirmDelete by remember { mutableStateOf<Conversation?>(null) }
 
     Column(Modifier.fillMaxSize()) {
+        // The same 56 dp as TopBar on every other screen, so the bar holds still when
+        // moving between them.
         Row(
             Modifier
                 .fillMaxWidth()
-                .padding(start = 20.dp, end = 12.dp, top = 14.dp, bottom = 14.dp),
+                .height(56.dp)
+                .padding(start = 20.dp, end = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Wordmark()
-            Spacer(Modifier.width(12.dp))
-            OnDevicePill()
+            Wordmark(size = 26)
             Spacer(Modifier.weight(1f))
             MaikIconButton(description = stringResource(R.string.list_settings), onClick = vm::openSettings) { Sliders(scheme.onBackground) }
         }
@@ -80,19 +81,22 @@ fun ConversationListScreen(vm: ChatViewModel) {
 
         // Search only earns its space once there is enough to search through.
         if (vm.conversations.size >= 2 || vm.query.isNotBlank()) {
-            Box(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+            Box(Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 8.dp)) {
                 SearchField(vm.query) { vm.query = it }
             }
         }
 
         Box(Modifier.weight(1f)) {
             when {
-                vm.conversations.isEmpty() -> EmptyList()
+                vm.conversations.isEmpty() -> EmptyList {
+                    buzz()
+                    vm.newChat()
+                }
 
                 vm.visibleConversations.isEmpty() -> Column(
                     Modifier
                         .fillMaxSize()
-                        .padding(horizontal = 28.dp),
+                        .padding(horizontal = 20.dp),
                     verticalArrangement = Arrangement.Center
                 ) {
                     Text(
@@ -104,13 +108,14 @@ fun ConversationListScreen(vm: ChatViewModel) {
 
                 else -> LazyColumn(
                     Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(bottom = 100.dp)
+                    contentPadding = PaddingValues(top = 8.dp, bottom = 104.dp)
                 ) {
                     itemsIndexed(
                         vm.visibleConversations,
                         key = { _, convo -> convo.id }
                     ) { _, convo ->
-                        Column(Modifier.animateItem()) {
+                        // No line between rows: the spacing alone separates them.
+                        Box(Modifier.animateItem()) {
                             SwipeToDelete(onDelete = { confirmDelete = convo }) {
                                 ConversationRow(
                                     convo = convo,
@@ -125,16 +130,19 @@ fun ConversationListScreen(vm: ChatViewModel) {
                                     onDelete = { confirmDelete = convo }
                                 )
                             }
-                            HorizontalLine()
                         }
                     }
                 }
             }
 
-            AppearsIn {
-                NewChatButton {
-                    buzz()
-                    vm.newChat()
+            // With no chats yet the empty state carries its own New chat, right under
+            // the words; a second one in the corner would only compete with it.
+            if (vm.conversations.isNotEmpty()) {
+                AppearsIn {
+                    NewChatButton {
+                        buzz()
+                        vm.newChat()
+                    }
                 }
             }
         }
@@ -167,28 +175,17 @@ fun ConversationListScreen(vm: ChatViewModel) {
     }
 
     confirmDelete?.let { convo ->
-        AlertDialog(
-            onDismissRequest = { confirmDelete = null },
-            containerColor = scheme.surfaceVariant,
-            title = { DialogTitle(stringResource(R.string.list_delete_this_chat)) },
-            text = {
-                Text(
-                    pluralStringResource(R.plurals.list_delete_detail, convo.messages.size, convo.title, convo.messages.size),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = scheme.onSurfaceVariant
-                )
+        MaikDialog(
+            title = stringResource(R.string.list_delete_this_chat),
+            onDismiss = { confirmDelete = null },
+            text = pluralStringResource(R.plurals.list_delete_detail, convo.messages.size, convo.title, convo.messages.size),
+            confirmLabel = stringResource(R.string.list_delete),
+            onConfirm = {
+                vm.delete(convo.id)
+                confirmDelete = null
             },
-            confirmButton = {
-                TextButton(onClick = {
-                    vm.delete(convo.id)
-                    confirmDelete = null
-                }) { Text(stringResource(R.string.list_delete), color = scheme.error) }
-            },
-            dismissButton = {
-                TextButton(onClick = { confirmDelete = null }) {
-                    Text(stringResource(R.string.list_cancel), color = scheme.onSurfaceVariant)
-                }
-            }
+            destructive = true,
+            dismissLabel = stringResource(R.string.list_cancel)
         )
     }
 
@@ -202,85 +199,82 @@ fun ConversationListScreen(vm: ChatViewModel) {
             vm.rename(convo.id, draft.text)
             renaming = null
         }
-        AlertDialog(
-            onDismissRequest = { renaming = null },
-            containerColor = scheme.surfaceVariant,
-            title = { DialogTitle(stringResource(R.string.list_rename)) },
-            text = {
-                EditorField(
-                    value = draft,
-                    onValueChange = { draft = it },
-                    label = stringResource(R.string.list_rename),
-                    keyboardOptions = KeyboardOptions(
-                        capitalization = KeyboardCapitalization.Sentences,
-                        imeAction = ImeAction.Done
-                    ),
-                    keyboardActions = KeyboardActions(onDone = { save() }),
-                    modifier = Modifier.focusRequester(focus)
-                )
-                // The dialog has its own window; wait for its first frame before focusing.
-                LaunchedEffect(convo.id) {
-                    withFrameNanos { }
-                    runCatching { focus.requestFocus() }
-                }
-            },
-            confirmButton = {
-                TextButton(enabled = draft.text.isNotBlank(), onClick = ::save) {
-                    Text(stringResource(R.string.list_save), color = scheme.primary)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { renaming = null }) {
-                    Text(stringResource(R.string.list_cancel), color = scheme.onSurfaceVariant)
-                }
-            }
+        MaikDialog(
+            title = stringResource(R.string.list_rename),
+            onDismiss = { renaming = null },
+            confirmLabel = stringResource(R.string.list_save),
+            onConfirm = ::save,
+            confirmEnabled = draft.text.isNotBlank(),
+            dismissLabel = stringResource(R.string.list_cancel)
+        ) {
+            EditorField(
+                value = draft,
+                onValueChange = { draft = it },
+                label = stringResource(R.string.list_rename),
+                keyboardOptions = KeyboardOptions(
+                    capitalization = KeyboardCapitalization.Sentences,
+                    imeAction = ImeAction.Done
+                ),
+                keyboardActions = KeyboardActions(onDone = { save() }),
+                modifier = Modifier.focusRequester(focus)
+            )
+            // The dialog has its own window; wait for its first frame before focusing.
+            LaunchedEffect(convo.id) { focusAfterFirstFrame(focus) }
+        }
+    }
+}
+
+/** The one acid thing on the list: a pill with a plus and "New chat". */
+@Composable
+private fun NewChatPill(onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val scheme = MaterialTheme.colorScheme
+    val source = rememberPressSource()
+    Row(
+        modifier
+            .pressable(source)
+            .heightIn(min = 56.dp)
+            .clip(Corners.pill)
+            .background(scheme.primary)
+            .clickable(interactionSource = source, indication = null, role = Role.Button, onClick = onClick)
+            .padding(horizontal = 24.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Plus(scheme.onPrimary)
+        Spacer(Modifier.width(8.dp))
+        Text(
+            stringResource(R.string.list_new_chat),
+            style = MaterialTheme.typography.labelLarge,
+            color = scheme.onPrimary
         )
     }
 }
 
 @Composable
 private fun NewChatButton(onClick: () -> Unit) {
-    val scheme = MaterialTheme.colorScheme
-    val source = rememberPressSource()
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomEnd) {
-        Row(
-            Modifier
-                .padding(20.dp)
-                .pressable(source)
-                .clip(CircleShape)
-                .background(scheme.primary)
-                .clickable(interactionSource = source, indication = null, onClick = onClick)
-                .padding(horizontal = 22.dp, vertical = 16.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Plus(scheme.onPrimary)
-            Spacer(Modifier.width(10.dp))
-            Text(
-                stringResource(R.string.list_new_chat),
-                style = MaterialTheme.typography.labelLarge,
-                color = scheme.onPrimary
-            )
-        }
+        NewChatPill(onClick, Modifier.padding(20.dp))
     }
 }
 
 @Composable
-private fun EmptyList() {
+private fun EmptyList(onNewChat: () -> Unit) {
     Column(
         Modifier
             .fillMaxSize()
-            .padding(horizontal = 28.dp),
+            .padding(horizontal = 20.dp),
         verticalArrangement = Arrangement.Center
     ) {
         RisesIn(key = "empty") {
             Column {
-                Wordmark(size = 56)
-                Spacer(Modifier.height(14.dp))
+                Wordmark(size = 40)
+                Spacer(Modifier.height(8.dp))
                 Text(
-                    stringResource(R.string.list_no_conversations_yet_everything_you),
+                    stringResource(R.string.list_empty),
                     style = MaterialTheme.typography.bodyLarge,
                     color = MaterialTheme.colorScheme.muted
                 )
+                Spacer(Modifier.height(24.dp))
+                NewChatPill(onNewChat)
             }
         }
     }
@@ -299,8 +293,8 @@ private fun ConversationRow(
 ) {
     val scheme = MaterialTheme.colorScheme
     val pinned = stringResource(R.string.list_pinned)
-    val pinLabel = stringResource(if (convo.pinned) R.string.list_action_unpin else R.string.list_action_pin)
-    val renameLabel = stringResource(R.string.list_action_rename)
+    val pinLabel = stringResource(if (convo.pinned) R.string.list_unpin else R.string.list_pin_to_top)
+    val renameLabel = stringResource(R.string.list_rename)
     val deleteLabel = stringResource(R.string.list_action_delete)
     val optionsLabel = stringResource(R.string.common_options)
     Row(
@@ -316,19 +310,9 @@ private fun ConversationRow(
                     CustomAccessibilityAction(deleteLabel) { onDelete(); true }
                 )
             }
-            .padding(horizontal = 20.dp, vertical = 16.dp),
+            .padding(horizontal = 20.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        if (convo.pinned) {
-            Text(
-                stringResource(R.string.list_pin),
-                style = MaterialTheme.typography.labelSmall,
-                color = scheme.primary,
-                modifier = Modifier
-                    .padding(end = 10.dp)
-                    .semantics { contentDescription = pinned }
-            )
-        }
         Column(Modifier.weight(1f)) {
             Text(
                 convo.title,
@@ -348,12 +332,43 @@ private fun ConversationRow(
                 )
             }
         }
-        Spacer(Modifier.width(14.dp))
-        Text(
-            if (writing) stringResource(R.string.chat_writing) else relativeTime(convo.updatedAt),
-            style = MaterialTheme.typography.labelSmall,
-            color = scheme.muted
-        )
+        Spacer(Modifier.width(16.dp))
+        // The pin sits with the time, so every title keeps the same left edge.
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (convo.pinned) {
+                PinMark(
+                    scheme.muted,
+                    Modifier.semantics { contentDescription = pinned }
+                )
+                Spacer(Modifier.width(4.dp))
+            }
+            Text(
+                if (writing) stringResource(R.string.chat_writing) else relativeTime(convo.updatedAt),
+                style = MaterialTheme.typography.bodySmall,
+                color = scheme.muted
+            )
+        }
+    }
+}
+
+/** A small push pin, drawn to match the other glyphs' weight. */
+@Composable
+private fun PinMark(tint: Color, modifier: Modifier = Modifier) {
+    Canvas(modifier.size(14.dp).rotate(35f)) {
+        val w = size.width
+        val s = w * 0.12f
+        // Cap, body and the flat rim the needle comes out of.
+        drawLine(tint, Offset(w * 0.32f, w * 0.12f), Offset(w * 0.68f, w * 0.12f), s, StrokeCap.Round)
+        val body = Path().apply {
+            moveTo(w * 0.38f, w * 0.12f)
+            lineTo(w * 0.62f, w * 0.12f)
+            lineTo(w * 0.68f, w * 0.52f)
+            lineTo(w * 0.32f, w * 0.52f)
+            close()
+        }
+        drawPath(body, tint)
+        drawLine(tint, Offset(w * 0.2f, w * 0.56f), Offset(w * 0.8f, w * 0.56f), s, StrokeCap.Round)
+        drawLine(tint, Offset(w * 0.5f, w * 0.56f), Offset(w * 0.5f, w * 0.92f), w * 0.1f, StrokeCap.Round)
     }
 }
 
@@ -383,7 +398,7 @@ private fun SwipeToDelete(onDelete: () -> Unit, content: @Composable () -> Unit)
                 Modifier
                     .fillMaxSize()
                     .background(scheme.error.copy(alpha = 0.12f))
-                    .padding(horizontal = 24.dp),
+                    .padding(horizontal = 20.dp),
                 contentAlignment = if (state.dismissDirection == SwipeToDismissBoxValue.EndToStart)
                     Alignment.CenterEnd else Alignment.CenterStart
             ) {
@@ -402,20 +417,23 @@ private fun SwipeToDelete(onDelete: () -> Unit, content: @Composable () -> Unit)
 private fun SearchField(value: String, onValueChange: (String) -> Unit) {
     val scheme = MaterialTheme.colorScheme
     val focusManager = LocalFocusManager.current
-    val label = stringResource(R.string.list_search_label)
+    val label = stringResource(R.string.list_search_conversations)
+    // Filled, not outlined: on the near-black ground a border all but disappears.
     Row(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(20.dp))
-            .background(scheme.surface)
-            .border(1.dp, scheme.outline, RoundedCornerShape(20.dp))
+            .heightIn(min = 48.dp)
+            .clip(Corners.pill)
+            .background(scheme.surfaceVariant)
             .padding(start = 16.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Box(Modifier.weight(1f).padding(vertical = 11.dp)) {
+        Magnifier(scheme.muted)
+        Spacer(Modifier.width(8.dp))
+        Box(Modifier.weight(1f).padding(vertical = 12.dp)) {
             if (value.isEmpty()) {
                 Text(
-                    stringResource(R.string.list_search_conversations),
+                    label,
                     style = MaterialTheme.typography.bodyMedium,
                     color = scheme.muted
                 )
@@ -435,19 +453,19 @@ private fun SearchField(value: String, onValueChange: (String) -> Unit) {
         }
         if (value.isNotEmpty()) {
             val clear = stringResource(R.string.list_clear_search)
-            Text(
-                "×",
-                style = MaterialTheme.typography.titleMedium,
-                color = scheme.onSurfaceVariant,
-                modifier = Modifier
+            Box(
+                Modifier
                     .minimumInteractiveComponentSize()
-                    .clip(CircleShape)
+                    .clip(Corners.pill)
                     .clickable(role = Role.Button, onClickLabel = clear) {
                         onValueChange("")
                         focusManager.clearFocus()
                     }
-                    .semantics { contentDescription = clear }
-            )
+                    .semantics { contentDescription = clear },
+                contentAlignment = Alignment.Center
+            ) {
+                Close(scheme.onSurfaceVariant)
+            }
         }
     }
 }

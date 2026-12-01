@@ -5,7 +5,6 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -18,7 +17,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import com.maik.app.R
@@ -40,7 +38,7 @@ fun PhotoThumb(path: String, size: Dp) {
             }.getOrNull()
         }
     }
-    val shape = RoundedCornerShape(14.dp)
+    val shape = Corners.small
     val image = bitmap
     if (image == null) {
         Box(Modifier.size(size).clip(shape).background(MaterialTheme.colorScheme.surfaceVariant))
