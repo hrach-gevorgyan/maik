@@ -143,15 +143,16 @@ private val ORDERED = Regex("^\\d+[.)] .*")
 fun inlineMarkdown(source: String, codeColor: Color): AnnotatedString = buildAnnotatedString {
     var i = 0
     while (i < source.length) {
-        val rest = source.substring(i)
-        val bold = rest.startsWith("**")
-        val code = rest.startsWith("`")
-        val italic = !bold && (rest.startsWith("*") || rest.startsWith("_"))
+        // Checked in place: copying the rest of the string at every character made a
+        // long paragraph quadratic, redone on every streamed update.
+        val bold = source.startsWith("**", i)
+        val code = source.startsWith("`", i)
+        val italic = !bold && (source.startsWith("*", i) || source.startsWith("_", i))
 
         val marker = when {
             bold -> "**"
             code -> "`"
-            italic -> rest.take(1)
+            italic -> source[i].toString()
             else -> null
         }
 
@@ -203,13 +204,13 @@ fun MarkdownText(source: String, color: Color, modifier: Modifier = Modifier) {
             if (index > 0) Spacer(Modifier.height(if (block is Block.Bullet) 4.dp else 10.dp))
             when (block) {
                 is Block.Paragraph -> Text(
-                    inlineMarkdown(block.text, codeColor),
+                    remember(block.text, codeColor) { inlineMarkdown(block.text, codeColor) },
                     style = MaterialTheme.typography.bodyLarge,
                     color = color
                 )
 
                 is Block.Heading -> Text(
-                    inlineMarkdown(block.text, codeColor),
+                    remember(block.text, codeColor) { inlineMarkdown(block.text, codeColor) },
                     style = MaterialTheme.typography.bodyLarge.copy(
                         fontWeight = FontWeight(700),
                         fontSize = when (block.level) {
@@ -229,7 +230,7 @@ fun MarkdownText(source: String, color: Color, modifier: Modifier = Modifier) {
                     )
                     Spacer(Modifier.width(8.dp))
                     Text(
-                        inlineMarkdown(block.text, codeColor),
+                        remember(block.text, codeColor) { inlineMarkdown(block.text, codeColor) },
                         style = MaterialTheme.typography.bodyLarge,
                         color = color
                     )

@@ -40,7 +40,7 @@ fixes it. The processor is the default and is also the cheaper of the two for wr
 replies.
 
 If it keeps happening on the processor, the model is probably too big for the phone's
-free memory. Try LFM2.5 1.2B in Settings → Models.
+free memory. Try Gemma 4 E2B in Settings → Models.
 
 ## It gets hot, or stops mid-reply
 
@@ -96,4 +96,4 @@ settings can install either. maik does not ship its own.
 
 ## Photos are not offered
 
-Only Gemma 4 E2B can see images. With LFM2.5 selected, the camera button is not there.
+Both models can see images.

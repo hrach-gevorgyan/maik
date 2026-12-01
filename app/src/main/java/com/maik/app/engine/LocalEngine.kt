@@ -131,10 +131,14 @@ object LocalEngine {
         // the chat: that room is re-read for every word it writes.
         runCatching { com.google.ai.edge.litertlm.ExperimentalFlags.filterChannelContentFromKvCache = true }
 
-        // Every busy core is heat. Half of them answers a little slower and keeps the
+        // Every busy core is heat. Fewer of them answer a little slower and keep the
         // phone comfortable to hold, which matters more than tokens per second.
         val cpu = LmBackend.CPU(Thermal.threadsFor(keepCool))
-        fun build(backend: LmBackend): Engine {
+
+        fun buildWith(backend: LmBackend, speculative: Boolean): Engine {
+            // A process-wide flag the runtime reads when an engine is created, so it
+            // is set on every load: one model's choice must not leak into the next.
+            com.google.ai.edge.litertlm.ExperimentalFlags.enableSpeculativeDecoding = speculative
             val built = Engine(
                 EngineConfig(
                     modelPath = store.fileFor(spec).absolutePath,
@@ -157,6 +161,23 @@ object LocalEngine {
                 throw t
             }
             return built
+        }
+
+        // The drafter is a speed-up, never a requirement: if a bundle or a backend
+        // refuses it, the model loads without it rather than not loading at all.
+        // A refusal is remembered, so later loads do not pay for a failed attempt first.
+        fun build(backend: LmBackend): Engine {
+            if (spec.speculative && store.speculativeAllowed(spec.id)) {
+                store.beginSpeculativeAttempt(spec.id)
+                try {
+                    return buildWith(backend, speculative = true)
+                } catch (_: Exception) {
+                    store.disableSpeculative(spec.id)
+                } finally {
+                    store.endSpeculativeAttempt()
+                }
+            }
+            return buildWith(backend, speculative = false)
         }
 
         // Android kills a process that runs out of memory without an exception, so the

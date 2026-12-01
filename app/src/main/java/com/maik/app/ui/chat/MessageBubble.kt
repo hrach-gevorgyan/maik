@@ -6,7 +6,6 @@ import android.content.Context
 import android.os.Build
 import android.widget.Toast
 import androidx.compose.animation.core.*
-import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
@@ -62,8 +61,10 @@ internal fun Bubble(msg: Message, onLongPress: (() -> Unit)? = null, match: Matc
     ) {
         Box(
             Modifier
+                // No size animation: the live reply grows every publish, and a 110 ms
+                // resize restarted every 60 ms kept the whole list redrawing at the
+                // screen's refresh rate for as long as the reply ran.
                 .widthIn(max = 330.dp)
-                .animateContentSize(tween(Motion.QUICK, easing = LinearOutSlowInEasing))
                 .clip(
                     if (msg.fromUser) RoundedCornerShape(20.dp, 20.dp, 6.dp, 20.dp)
                     else RoundedCornerShape(20.dp, 20.dp, 20.dp, 6.dp)

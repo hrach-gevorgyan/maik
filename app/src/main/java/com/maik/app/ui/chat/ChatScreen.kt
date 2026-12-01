@@ -323,7 +323,10 @@ internal fun ChatScreen(vm: ChatViewModel) {
                                 if (vm.debugMode && msg.stats != null) SpeedLine(msg.stats)
                             }
                         }
-                        if (index >= alreadyThere) AppearsIn { body() } else body()
+                        // A reply has just been on screen as the live bubble; fading it in
+                        // again when it is saved made it blink. Only your own new messages
+                        // rise in.
+                        if (index >= alreadyThere && msg.fromUser) AppearsIn { body() } else body()
                     }
                 }
             }
@@ -405,10 +408,10 @@ internal fun ChatScreen(vm: ChatViewModel) {
                         add(SheetAction(stringResource(if (reading) R.string.voice_stop_reading else R.string.voice_read_aloud)) {
                             if (reading) {
                                 reader.stop()
-                            } else if (reader.available) {
-                                reader.speak(msg.at, msg.text)
                             } else {
-                                toast(context, context.getString(R.string.voice_no_speech_engine), long = true)
+                                reader.speak(msg.at, msg.text) {
+                                    toast(context, context.getString(R.string.voice_no_speech_engine), long = true)
+                                }
                             }
                             menuFor = null
                         })

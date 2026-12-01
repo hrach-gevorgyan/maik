@@ -78,13 +78,12 @@ download continues where it stopped. That is the only download it will ever ask 
 
 ## The models
 
-Three ungated models, all built to run on a phone.
+Two ungated models: one smart, one light.
 
 | Model | Download | License | Character |
 |---|---|---|---|
-| **Gemma 4 E4B** — default on 12 GB phones | 3.7 GB | Apache 2.0 | The smartest here. Sees photos. Slower and warmer than E2B |
-| **Gemma 4 E2B** — default elsewhere | 2.6 GB | Apache 2.0 | Google's on-device model. Quick, and sees photos |
-| **LFM2.5 1.2B** | 0.7 GB | LFM Open License | A third of the download, quick, easy on the battery. Text only |
+| **Gemma 4 E4B** — smart, default on 12 GB phones | 3.7 GB | Apache 2.0 | Better answers. Sees photos. Slower and warmer |
+| **Gemma 4 E2B** — light | 2.6 GB | Apache 2.0 | Google's on-device model. Quick, and sees photos |
 
 Switch from the chat header or in Settings. Each stays on disk once fetched. Why these
 two, why nothing bigger, and how a model is verified before it ships:
@@ -138,7 +137,7 @@ So maik brings its own model — one nobody can revoke from a dashboard.
 ## License
 
 maik is [Apache 2.0](LICENSE). The models are not: each carries the licence of
-whoever trained it — Gemma 4 under Apache 2.0, LFM2.5 under the LFM Open License —
+whoever trained it — Gemma 4 under Apache 2.0 —
 and those terms govern what you may do with what they write.
 
 ## Building
@@ -189,8 +188,8 @@ One typeface, one accent, no decoration.
 <sub>
 
 Typeface [Hanken Grotesk](https://github.com/hanken-design/HK-Grotesk) by Hanken Design Co., SIL OFL 1.1<br>
-Models [Gemma 4](https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm)
-and [LFM2.5](https://huggingface.co/litert-community/LFM2.5-1.2B-Instruct),
+Models [Gemma 4 E4B](https://huggingface.co/litert-community/gemma-4-E4B-it-litert-lm)
+and [E2B](https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm),
 converted to LiteRT-LM by [litert-community](https://huggingface.co/litert-community)
 
 </sub>

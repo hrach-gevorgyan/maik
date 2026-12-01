@@ -74,7 +74,7 @@ class ModelCatalogTest {
     @Test
     fun `an unknown or missing id falls back to the default`() {
         assertEquals(Models.DEFAULT, Models.byId(null))
-        assertEquals(Models.LFM_2_5_1_2B, Models.byId(Models.LFM_2_5_1_2B.id))
+        assertEquals(Models.GEMMA_4_E4B, Models.byId(Models.GEMMA_4_E4B.id))
         // Chats pinned to models that were removed must still open.
         listOf(
             "deepseek-r1-distill-1.5b-q8",

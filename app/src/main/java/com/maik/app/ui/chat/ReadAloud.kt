@@ -1,5 +1,6 @@
 package com.maik.app.ui.chat
 
+import android.content.Context
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import androidx.compose.runtime.Composable
@@ -15,27 +16,80 @@ import java.util.Locale
 /**
  * Reads replies aloud with the phone's own offline voice. One at a time; starting
  * another stops the first.
+ *
+ * The speech engine is started the first time something is read, not when a chat
+ * opens: binding it wakes another app's process, and most chats are never read aloud.
  */
-class ReadAloud internal constructor() {
+class ReadAloud internal constructor(private val context: Context) {
     /** The message being read, by its timestamp, or null when silent. */
     var speakingAt by mutableStateOf<Long?>(null)
-        internal set
+        private set
 
-    internal var engine: TextToSpeech? = null
+    private var engine: TextToSpeech? = null
+    private var ready = false
 
-    /** False when the phone has no speech engine at all; written only by the setup below. */
-    var available = false
-        internal set
+    /** Asked for before the engine finished starting; read as soon as it has. */
+    private var waiting: Pair<Long, String>? = null
+    private var onUnavailable: (() -> Unit)? = null
 
-    fun speak(at: Long, text: String) {
-        val tts = engine ?: return
-        if (!available) return
+    /** Reads [text]; [unavailable] is called if the phone has no speech engine. */
+    fun speak(at: Long, text: String, unavailable: () -> Unit) {
         speakingAt = at
-        tts.speak(speakableText(text), TextToSpeech.QUEUE_FLUSH, null, at.toString())
+        if (ready) {
+            say(at, text)
+            return
+        }
+        waiting = at to text
+        onUnavailable = unavailable
+        if (engine == null) start()
     }
 
     fun stop() {
+        waiting = null
         engine?.stop()
+        speakingAt = null
+    }
+
+    private fun say(at: Long, text: String) {
+        engine?.speak(speakableText(text), TextToSpeech.QUEUE_FLUSH, null, at.toString())
+    }
+
+    private fun start() {
+        var tts: TextToSpeech? = null
+        tts = TextToSpeech(context.applicationContext) { status ->
+            ready = status == TextToSpeech.SUCCESS
+            if (ready) {
+                runCatching { tts?.language = Locale.getDefault() }
+                waiting?.let { (at, text) -> say(at, text) }
+            } else {
+                speakingAt = null
+                onUnavailable?.invoke()
+                // Let a later tap try again, in case a voice has been installed since.
+                release()
+            }
+            waiting = null
+            onUnavailable = null
+        }
+        tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+            override fun onStart(utteranceId: String?) = Unit
+            override fun onDone(utteranceId: String?) {
+                if (utteranceId == speakingAt?.toString()) speakingAt = null
+            }
+            @Deprecated("Deprecated in Java")
+            override fun onError(utteranceId: String?) {
+                speakingAt = null
+            }
+        })
+        engine = tts
+    }
+
+    /** Stops and lets go of the engine; nothing should talk from the background. */
+    internal fun release() {
+        engine?.stop()
+        engine?.shutdown()
+        engine = null
+        ready = false
+        waiting = null
         speakingAt = null
     }
 }
@@ -43,34 +97,8 @@ class ReadAloud internal constructor() {
 @Composable
 fun rememberReadAloud(): ReadAloud {
     val context = LocalContext.current
-    val reader = remember { ReadAloud() }
-    DisposableEffect(context) {
-        var tts: TextToSpeech? = null
-        tts = TextToSpeech(context.applicationContext) { status ->
-            reader.available = status == TextToSpeech.SUCCESS
-            if (reader.available) {
-                runCatching { tts?.language = Locale.getDefault() }
-            }
-        }
-        tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-            override fun onStart(utteranceId: String?) = Unit
-            override fun onDone(utteranceId: String?) {
-                if (utteranceId == reader.speakingAt?.toString()) reader.speakingAt = null
-            }
-            @Deprecated("Deprecated in Java")
-            override fun onError(utteranceId: String?) {
-                reader.speakingAt = null
-            }
-        })
-        reader.engine = tts
-        onDispose {
-            // Leaving the chat stops the voice; nothing should talk from the background.
-            tts.stop()
-            tts.shutdown()
-            reader.engine = null
-            reader.available = false
-            reader.speakingAt = null
-        }
-    }
+    val reader = remember { ReadAloud(context.applicationContext) }
+    // Leaving the chat stops the voice.
+    DisposableEffect(reader) { onDispose { reader.release() } }
     return reader
 }

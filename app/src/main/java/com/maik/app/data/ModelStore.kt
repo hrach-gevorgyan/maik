@@ -54,7 +54,15 @@ data class ModelSpec(
     /** The bundle carries an image encoder, so photos can be part of a question. */
     val vision: Boolean = false,
     /** How this model picks its words, as its publisher recommends. */
-    val sampling: Sampling = Sampling.GEMMA
+    val sampling: Sampling = Sampling.GEMMA,
+    /**
+     * Use the small drafter model inside the bundle to propose a few words ahead,
+     * which the full model then checks in one pass. The output is identical; fewer
+     * full passes per word means faster replies and less work for the chip. Google
+     * recommends it for E4B on the CPU and reports it can slightly slow E2B there,
+     * so it is set per model rather than everywhere.
+     */
+    val speculative: Boolean = false
 ) {
     val fileName: String get() = "$id.litertlm"
 }
@@ -66,9 +74,9 @@ data class ModelSpec(
  * under 0.1 (Mistral) to 1.0 (Google, IBM), and the two coherent strategies — high
  * temperature with no penalty, or low temperature with a repetition penalty — do not
  * mix. maik used to apply 0.8 to everything, which was Gemma's recipe turned down by
- * a fifth for Gemma and eight times too hot for LFM: flat on one, rambling on the
- * other. The runtime exposes only these three knobs (no min-p, no repetition
- * penalty), so a recommendation that leans on a missing knob is adapted, and says so.
+ * a fifth and read as flat. The runtime exposes only these three knobs (no min-p, no
+ * repetition penalty), so any model added later whose maker leans on a missing knob
+ * gets an adapted setting with the reason written next to it.
  */
 data class Sampling(val temperature: Double, val topK: Int, val topP: Double) {
     companion object {
@@ -77,14 +85,6 @@ data class Sampling(val temperature: Double, val topK: Int, val topP: Double) {
          * the model card's own words, and in each repo's generation_config.json.
          */
         val GEMMA = Sampling(temperature = 1.0, topK = 64, topP = 0.95)
-
-        /**
-         * Liquid recommends 0.1 with top-k 50 and a 1.05 repetition penalty. The
-         * runtime has no repetition penalty, and near-greedy decoding without one
-         * is how small models fall into loops, so the temperature is raised just
-         * enough to break those; top-p is off because Liquid specifies none.
-         */
-        val LFM = Sampling(temperature = 0.3, topK = 50, topP = 1.0)
     }
 }
 
@@ -104,6 +104,7 @@ object Models {
         blurbRes = R.string.model_blurb_gemma_e4b,
         heavy = true,
         vision = true,
+        speculative = true,
         url = "https://huggingface.co/litert-community/gemma-4-E4B-it-litert-lm/" +
             "resolve/f254b5ba6e36f7d89cc7892e268e9877bc20f0a0/gemma-4-E4B-it.litertlm",
         approxBytes = 3_659_530_240L,
@@ -127,27 +128,14 @@ object Models {
         sha256 = "181938105e0eefd105961417e8da75903eacda102c4fce9ce90f50b97139a63c"
     )
 
-    val LFM_2_5_1_2B = ModelSpec(
-        id = "lfm2.5-1.2b-instruct-int4",
-        label = "LFM2.5 1.2B",
-        params = "1.2B · int4",
-        blurbRes = R.string.model_blurb_lfm,
-        sampling = Sampling.LFM,
-        url = "https://huggingface.co/litert-community/LFM2.5-1.2B-Instruct/" +
-            "resolve/eb5e75a985a46b5d5707282539d985fdd34e2a10/LFM2.5-1.2B-Instruct_int4.litertlm",
-        approxBytes = 736_015_744L,
-        contextTokens = 4096,
-        minRamBytes = 4L * 1024 * 1024 * 1024,
-        sha256 = "a28b5c59ac204e2e51c1f98d2d6db6982f0e12da59a268fe498edcb33237e906"
-    )
-
-    val ALL = listOf(GEMMA_4_E4B, GEMMA_4_E2B, LFM_2_5_1_2B)
-
     /**
-     * Gemma, because answer quality is the point. It is the warmer of the two — it
-     * re-reads 2.6 GB for every word it writes — so the CPU default, the capped reply
-     * length and the thermal pacing exist largely to make Gemma comfortable to use.
+     * Two models, one smart and one light, and nothing else. LFM2.5 was dropped in
+     * 3.2: its own maker says it is not for knowledge questions, which is the whole
+     * job here. A chat started with it opens with the light model instead.
      */
+    val ALL = listOf(GEMMA_4_E4B, GEMMA_4_E2B)
+
+    /** The light model: the fallback for unknown ids and for phones without room for E4B. */
     val DEFAULT = GEMMA_4_E2B
 
     /**
@@ -308,7 +296,28 @@ class ModelStore(context: Context) {
     fun beginRiskyLoad(gpu: Boolean) =
         prefs.edit().putBoolean("loading", true).putBoolean("loading_gpu", gpu).commit()
 
-    fun endRiskyLoad() = prefs.edit().putBoolean("loading", false).commit()
+    fun endRiskyLoad() = prefs.edit().putBoolean("loading", false).remove("loading_spec").commit()
+
+    /**
+     * The drafter is new to the runtime, and a crash inside it would be native — no
+     * exception, just a dead process. So an attempt is noted before it starts, and a
+     * load that died with the note still there turns the drafter off for that model
+     * for good, instead of crashing the same way on every launch.
+     */
+    fun speculativeAllowed(id: String): Boolean = !prefs.getBoolean("spec_off_$id", false)
+
+    fun beginSpeculativeAttempt(id: String) = prefs.edit().putString("loading_spec", id).commit()
+
+    fun endSpeculativeAttempt() = prefs.edit().remove("loading_spec").commit()
+
+    fun disableSpeculative(id: String) = prefs.edit().putBoolean("spec_off_$id", true).commit()
+
+    /** Run once at launch: a crash during a drafter attempt blames the drafter. */
+    fun blameCrashedSpeculativeAttempt() {
+        val id = prefs.getString("loading_spec", null) ?: return
+        if (lastLoadCrashed()) prefs.edit().putBoolean("spec_off_$id", true).apply()
+        prefs.edit().remove("loading_spec").apply()
+    }
 
     /** Clears the note without blocking; for startup, on the main thread. */
     fun clearCrashMarker() = prefs.edit().putBoolean("loading", false).apply()
@@ -473,6 +482,26 @@ class ModelStore(context: Context) {
         partFor(s).delete()
         File(dir, "${s.fileName}.part.sha256").delete()
         File(cacheRoot, s.id).deleteRecursively()
+    }
+
+    /**
+     * Deletes model files for models maik no longer offers.
+     *
+     * A model dropped from the catalogue otherwise stays on the phone for good — a
+     * gigabyte nobody can see in the app and nothing can remove short of
+     * uninstalling. Only names that belong to no current model are touched, so a
+     * download in progress is safe.
+     */
+    fun removeRetired(): Long {
+        val current = Models.ALL.map { it.id }
+        fun retired(name: String) = current.none { name == it || name.startsWith("$it.") }
+        var freed = 0L
+        dir.listFiles()?.filter { retired(it.name) }?.forEach { file ->
+            freed += file.length()
+            file.delete()
+        }
+        cacheRoot.listFiles()?.filter { retired(it.name) }?.forEach { it.deleteRecursively() }
+        return freed
     }
 
     /** Room for the rest of the file plus the runtime's prepared copy of it. */

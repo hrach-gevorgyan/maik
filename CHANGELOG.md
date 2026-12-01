@@ -7,6 +7,46 @@ when maik gains something, the last one when something gets fixed.
 
 ---
 
+## 3.2.0 — 2 December 2026
+
+**Two models, cooler phone.**
+
+**One smart model, one light one.** Gemma 4 E4B for the best answers, Gemma 4 E2B
+when you want them quick. LFM2.5 is gone — its own maker says it is not meant for
+knowledge questions — and its file is cleared off the phone automatically.
+
+**E4B writes faster.** It now uses the small drafter model built into its file to
+guess a few words ahead, which the full model checks in one go. Same answers, fewer
+full passes. If a phone ever refuses or crashes on it, maik turns it off for good
+and loads normally.
+
+**Far less wasted work.** maik was doing a lot of heavy lifting nobody asked for:
+
+- Finishing a download, or picking a model "for new chats", loaded that model over
+  the one your open chat uses — and the next message loaded it back. Two
+  multi-gigabyte loads for nothing. Now a model loads only when a chat needs it.
+- Leaving maik for a few seconds threw the model away, so coming back meant a cold
+  reload at full speed on every core. It now waits three minutes, or until Android
+  is genuinely short of memory.
+- While a reply streamed, its bubble animated its size continuously, keeping the
+  screen redrawing at full refresh rate. That is gone, and the reply refreshes six
+  times a second instead of sixteen.
+- Styling markdown copied the rest of the text at every character, for every
+  paragraph, on every refresh. It is now done once per paragraph, in place.
+- The speech engine started every time a chat opened. It now starts the first
+  time you tap Read aloud.
+
+**Fixes.** Stop no longer risks closing a conversation while the model is still
+finishing it. The Short/Detailed switch no longer cuts off the reply being written,
+and Detailed now really allows longer replies — that limit used to follow Keep cool
+instead. Keep cool no longer stops a reply to apply itself. A chat no longer claims
+its model "isn't on this phone" after you looked at another model's download, and
+Download no longer re-fetches a model that is already there. A finished reply no
+longer blinks out and fades back in. "Continue" now appears reliably when a reply
+hits its length limit.
+
+---
+
 ## 3.1.0 — 2 December 2026
 
 **maik answers again.** 3.0 made it cautious to the point of being useless: it

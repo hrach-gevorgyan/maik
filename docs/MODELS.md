@@ -14,7 +14,6 @@ app's own process. The catalogue lives in
 |---|---|---|---|---|
 | **Gemma 4 E4B** — default with 10 GB+ RAM | 3.7 GB | 4096 | Apache 2.0 | Twice E2B's effective size. Vision and audio encoders in the bundle |
 | **Gemma 4 E2B** — default otherwise | 2.6 GB | 4096 | Apache 2.0 | Google's on-device model. Quick, and sees photos |
-| **LFM2.5 1.2B** | 0.7 GB | 4096 | LFM Open License | A third of the download, quicker, easier on the battery. Text only |
 
 Each stays on disk once fetched. A conversation remembers the model it started with,
 and maik asks before answering an old chat with a different one.
@@ -55,7 +54,7 @@ python tools/verify_models.py
 ```
 
 **[`GoldenTest.kt`](../app/src/androidTest/java/com/maik/app/GoldenTest.kt)** boots an
-emulator, downloads LFM2.5 1.2B, loads it, and asks for the capital of France. It fails
+emulator, downloads LFM2.5 1.2B (a small model kept only for this test, not offered in the app), loads it, and asks for the capital of France. It fails
 unless the answer says Paris, the reply stops on its own without leaking template
 markup, and a conversation remembers an earlier turn. **A release cannot publish unless
 it passes.**
@@ -95,11 +94,7 @@ Two things maik does control:
   | Model | temperature | top-k | top-p | Source |
   |---|---|---|---|---|
   | Gemma 4 E4B, E2B | 1.0 | 64 | 0.95 | Gemma 4 model card ("across all use cases") and `generation_config.json` |
-  | LFM2.5 1.2B | 0.3 | 50 | off | Liquid says 0.1 + top-k 50 + repetition penalty 1.05; the runtime has no repetition penalty, so the temperature is raised to keep it out of loops |
 
   The runtime exposes only temperature, top-k and top-p — no min-p, no repetition
   penalty — so recommendations that rely on those are adapted, and the table says how.
   A unit test pins the Gemma values. The seed changes every turn so Regenerate differs.
-
-  Worth knowing: Liquid's own card says LFM2.5 is *not* recommended for
-  knowledge-intensive questions. For a general pocket assistant, Gemma is the one to use.

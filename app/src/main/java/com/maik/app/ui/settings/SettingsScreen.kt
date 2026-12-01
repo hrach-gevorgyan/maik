@@ -753,8 +753,7 @@ private val LICENCES = listOf(
     "ANDROID, COMPOSE" to "Apache 2.0, Google",
     "KOTLIN" to "Apache 2.0, JetBrains",
     "HK GROTESK" to "SIL Open Font Licence 1.1",
-    "GEMMA 4 E2B" to "Gemma Terms of Use, Google",
-    "LFM2.5 1.2B" to "LFM Open Licence, Liquid AI"
+    "GEMMA 4 E4B, E2B" to "Apache 2.0, Google"
 )
 
 @Composable

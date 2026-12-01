@@ -151,8 +151,10 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
     fun toggleAnswerLength() {
         shortAnswers = !shortAnswers
         store.setShortAnswers(shortAnswers)
-        // The instruction is fixed when a conversation starts; the next message starts a new one.
-        viewModelScope.launch { endSession() }
+        // The instruction is fixed when a conversation starts, so the next message needs
+        // a new one. A reply being written now is left to finish: the hint promises the
+        // change applies from the next message, not that this answer is cut off.
+        if (busy) sessionStale = true else viewModelScope.launch { endSession() }
     }
 
     /** Eases off when the phone gets warm. */
@@ -212,8 +214,12 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
     var generatingId by mutableStateOf<String?>(null)
         private set
 
-    /** The longest reply the next conversation is allowed to write. */
-    private val replyCap: Int get() = if (keepCool) SHORT_REPLY_TOKENS else LONG_REPLY_TOKENS
+    /**
+     * The longest reply the next conversation is allowed to write. Follows the
+     * Short/Detailed choice the user can see, not Keep cool: "Detailed" being cut
+     * short by an unrelated heat setting read as the model giving up.
+     */
+    private val replyCap: Int get() = if (shortAnswers) SHORT_REPLY_TOKENS else LONG_REPLY_TOKENS
 
     /** Set by Stop: a cancelled runtime conversation doesn't answer again, so rebuild it. */
     private var sessionStale = false
@@ -278,6 +284,8 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
             sessionStale = true
         }
 
+        // A crash in the middle of a drafter attempt turns the drafter off for that model.
+        store.blameCrashedSpeculativeAttempt()
         // The process died during the last load. The GPU is the prime suspect: it can
         // crash natively, and no error handling sees that.
         val crashedOnGpu = store.lastLoadCrashed() && store.lastCrashWasGpu()
@@ -320,6 +328,8 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
             }
         }
         watchDownloads()
+        // Models dropped from the catalogue would otherwise sit on the phone forever.
+        LocalEngine.scope.launch(Dispatchers.IO) { store.removeRetired() }
 
         // History is parsed off the main thread; a long one would otherwise stall launch.
         viewModelScope.launch {
@@ -428,7 +438,12 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
             }
 
             else -> when (backTarget(screen, returnTo, currentId)) {
-                Screen.Chat -> screen = Screen.Chat
+                Screen.Chat -> {
+                    screen = Screen.Chat
+                    // Settings may have shown another model's download state; the chat
+                    // must report its own model, not that one.
+                    if (stage !is Stage.Downloading) ensureEngineFor(modelFor(current))
+                }
                 else -> openList()
             }
         }
@@ -624,10 +639,10 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
     fun updateKeepCool(enabled: Boolean) {
         store.setKeepCool(enabled)
         keepCool = enabled
-        // Thread count is fixed when the engine is built and the reply cap when the
-        // conversation is, so both are rebuilt.
+        // The thread count is fixed when the engine is built, so it is rebuilt. A
+        // reply being written is not stopped for it: the reload waits for the reply
+        // to finish and drops the old conversation itself.
         if (store.isReady(target) && (stage is Stage.Ready || stage is Stage.Broken || stage is Stage.Loading)) {
-            viewModelScope.launch { endSession() }
             loadEngine(target, force = true)
         }
     }
@@ -660,7 +675,10 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
         store.select(next)
         target = next
         if (store.isReady(next)) {
-            ensureEngineFor(next)
+            // "For new chats" means exactly that: loading it now would push out the
+            // model the open chat uses, and the next message would load that one back
+            // — two multi-gigabyte loads for nothing. Load only when it is needed here.
+            if (modelFor(current).id == next.id) ensureEngineFor(next)
             if (screen == Screen.Setup) screen = Screen.List
         } else {
             stage = Stage.NeedsModel
@@ -702,6 +720,11 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
 
     fun startDownload() {
         if (stage is Stage.Downloading) return
+        // Already here: load it rather than fetch gigabytes again.
+        if (store.isReady(target)) {
+            ensureEngineFor(target)
+            return
+        }
         val other = DownloadBus.modelId.value
         if (DownloadBus.running.value && other != null && other != target.id) {
             stage = Stage.Broken(
@@ -764,7 +787,10 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                     // simply disappears once the model is ready.
                     Effect.ConfirmAndLoad -> loadEngine(target)
 
-                    Effect.LoadTarget -> ensureEngineFor(target)
+                    // A download finishing in the background is only loaded if the open chat
+                    // is waiting for it; otherwise it would evict the model in use.
+                    Effect.LoadTarget ->
+                        if (modelFor(current).id == target.id) ensureEngineFor(target) else storageVersion++
                 }
             }
         }
@@ -1000,7 +1026,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                         reply.toString().trim().ifEmpty { "…" },
                         isError = false,
                         stats = statsFor(conversation, started, firstTokenAt, chunks),
-                        truncated = chunks >= replyCap - TRUNCATION_SLACK
+                        truncated = tokensWritten(conversation, chunks) >= replyCap - TRUNCATION_SLACK
                     )
                 }
             } catch (e: CancellationException) {
@@ -1027,13 +1053,26 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
         generation++
         runCatching { session?.cancelProcess() }
         sessionStale = true
+        val running = job
         job?.cancel()
         streaming = ""
         markBusy(false)
         // A cancelled conversation is never answered on again, and its memory of the
         // chat is held in the engine until it is closed. Let go of it now rather than
-        // at the next question, which may never come.
-        viewModelScope.launch { dropSession() }
+        // at the next question, which may never come — but only once the runtime has
+        // actually stopped: the decode runs non-cancellably, and closing underneath it
+        // frees memory still in use. It is detached first, so a question asked before
+        // the decode winds down builds a fresh conversation instead of having this one
+        // closed underneath it.
+        val cancelled = session
+        session = null
+        sessionOwner = null
+        if (cancelled != null) {
+            viewModelScope.launch {
+                running?.join()
+                LocalEngine.closeConversation(cancelled)
+            }
+        }
         if (partial.isNotEmpty()) {
             replace(conversationId) {
                 it.copy(
@@ -1114,6 +1153,17 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun textOf(message: LmMessage): String =
         message.contents.contents.filterIsInstance<Content.Text>().joinToString("") { it.text }
+
+    /**
+     * How many tokens the last reply used, as the runtime counted them. Counting the
+     * pieces the stream delivers is only a fallback: with the drafter on, one piece
+     * can carry several accepted tokens, and a reply that hit the cap would not show
+     * Continue.
+     */
+    @OptIn(com.google.ai.edge.litertlm.ExperimentalApi::class)
+    private fun tokensWritten(conversation: LmConversation, chunks: Int): Int =
+        runCatching { conversation.getBenchmarkInfo().lastDecodeTokenCount }
+            .getOrNull()?.takeIf { it > 0 } ?: chunks
 
     /** "0.4s to first word · 38 tok/s · GPU", preferring the runtime's own measurements. */
     @OptIn(com.google.ai.edge.litertlm.ExperimentalApi::class)
@@ -1247,7 +1297,13 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     companion object {
-        private const val PUBLISH_EVERY_MS = 60L
+        /**
+         * How often the visible reply catches up with what has been written. Every
+         * publish re-lays out the reply and re-styles its markdown; at 60 ms that was
+         * sixteen times a second for words nobody reads that fast. Six times a second
+         * still reads as streaming.
+         */
+        private const val PUBLISH_EVERY_MS = 160L
 
         /**
          * Room to finish the thought.

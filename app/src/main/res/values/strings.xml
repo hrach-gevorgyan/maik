@@ -66,7 +66,7 @@ Everything you start stays on this phone.</string>
     <string name="settings_a_short_tap_when_you">A short tap when you send, stop, or press and hold.</string>
     <string name="settings_a_standing_note_handed_to">A standing note handed to the model before every conversation. It sets the tone and the ground rules, so you don\'t have to repeat yourself. Changes apply to your next message.</string>
     <string name="settings_about">About</string>
-    <string name="settings_answers_with_half_the_processor">Uses fewer processor cores, keeps replies to a few paragraphs, and won\'t start answering while the phone is overheating. Changing this restarts the model, which takes a few seconds.</string>
+    <string name="settings_answers_with_half_the_processor">Uses fewer processor cores and won\'t start answering while the phone is overheating. Changing this restarts the model, which takes a few seconds.</string>
     <string name="settings_appearance">Appearance</string>
     <string name="settings_behaviour">Behaviour</string>
     <string name="settings_cancel">Cancel</string>
@@ -171,7 +171,6 @@ Everything you start stays on this phone.</string>
     <string name="model_not_loaded_yet">%1$s isn\'t loaded yet.</string>
     <string name="model_blurb_gemma_e4b">The smartest here: twice the size of E2B, slower and warmer. Best on phones with 8 GB of memory or more.</string>
     <string name="model_blurb_gemma">Google\'s model built for phones. Quick, and sees photos.</string>
-    <string name="model_blurb_lfm">A third of the download, quick to answer, and easy on the battery.</string>
     <string name="download_server_answered">The server answered %1$s.</string>
     <string name="download_cannot_continue">The server couldn\'t continue the download. Try again.</string>
     <string name="download_not_enough_space">Not enough free space. Free up %1$s on this phone, then try again.</string>
