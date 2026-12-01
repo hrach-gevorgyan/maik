@@ -41,6 +41,15 @@ def read_catalogue():
     return specs
 
 
+def ceiling():
+    """The size limit, read from the Kotlin catalogue so the two can never disagree."""
+    with open(SOURCE, encoding="utf-8") as handle:
+        found = re.search(r"MAX_SENSIBLE_BYTES\s*=\s*([\d_]+)L", handle.read())
+    if not found:
+        raise SystemExit("MAX_SENSIBLE_BYTES not found in %s" % SOURCE)
+    return int(found.group(1).replace("_", ""))
+
+
 def ranged(url, start=None, end=None, last=None):
     request = urllib.request.Request(url)
     request.add_header(
@@ -73,7 +82,7 @@ def check(spec):
         problems.append("does not start with the LITERTLM magic bytes (got %r)" % head[:8])
     if total and spec["bytes"] and abs(total - spec["bytes"]) > 1024:
         problems.append("declared %d bytes, server says %d" % (spec["bytes"], total))
-    if total > 2_700_000_000:
+    if total > ceiling():
         problems.append("%.2f GB is too big for a phone" % (total / 1024 ** 3))
 
     return problems, total

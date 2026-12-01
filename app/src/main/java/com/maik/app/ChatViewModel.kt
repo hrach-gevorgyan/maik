@@ -374,11 +374,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Total memory on this phone, for warning before a model that won't fit. */
-    fun totalRamBytes(): Long {
-        val manager = getApplication<Application>()
-            .getSystemService(Context.ACTIVITY_SERVICE) as? android.app.ActivityManager ?: return 0
-        return android.app.ActivityManager.MemoryInfo().also { manager.getMemoryInfo(it) }.totalMem
-    }
+    fun totalRamBytes(): Long = totalRam(getApplication())
 
     /** Dismisses the "ready" confirmation and gets on with it. */
     fun acknowledgeInstall() {
@@ -1080,15 +1076,12 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                 // cheapest answer is a shorter one. Long enough for a few paragraphs,
                 // short enough that a looping model gives up rather than cooking.
                 maxOutputToken = replyCap,
-                // Sampling is a dial between invention and dullness, and both ends are
-                // bad: high and a small model states fake commands and prices with total
-                // confidence, low and every answer is a flat hedge. This sits above the
-                // middle, so replies have some life, and honesty is asked for in words
-                // instead. The seed changes each turn, so Regenerate really differs.
+                // Each model is sampled the way its publisher says to — see Sampling.
+                // The seed changes each turn, so Regenerate really differs.
                 samplerConfig = SamplerConfig(
-                    topK = 64,
-                    topP = 0.95,
-                    temperature = 0.8,
+                    topK = model.sampling.topK,
+                    topP = model.sampling.topP,
+                    temperature = model.sampling.temperature,
                     seed = (System.nanoTime() and 0x7fffffff).toInt()
                 ),
                 thinkingConfig = ThinkingConfig(false)
@@ -1256,10 +1249,17 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
     companion object {
         private const val PUBLISH_EVERY_MS = 60L
 
-        /** Roughly two or three paragraphs: what an answer on a phone should be. */
-        private const val SHORT_REPLY_TOKENS = 384
+        /**
+         * Room to finish the thought.
+         *
+         * This used to be 384, which is about 280 words: enough for a paragraph and
+         * not enough to work anything out, so answers were cut off mid-explanation and
+         * the model read as stupid when it was simply interrupted. A reply that ends
+         * on its own costs less than one the user has to ask for twice.
+         */
+        private const val SHORT_REPLY_TOKENS = 768
 
-        private const val LONG_REPLY_TOKENS = 768
+        private const val LONG_REPLY_TOKENS = 1536
 
         /** Pieces arrive a token or two at a time; this close to the cap, it was the cap. */
         private const val TRUNCATION_SLACK = 4

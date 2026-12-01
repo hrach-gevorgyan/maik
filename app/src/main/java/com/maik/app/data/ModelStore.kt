@@ -37,8 +37,12 @@ data class ModelSpec(
     val url: String,
     val approxBytes: Long,
     /**
-     * Upper bound on prompt plus reply, in tokens. Kept modest on purpose: the
-     * runtime decodes more slowly as this budget grows.
+     * Upper bound on prompt plus reply, in tokens.
+     *
+     * A compromise, not a maximum: both bundles can hold far more, but every token in
+     * the window is re-read for each word written, so a large one is paid for on every
+     * reply. 2048 was too mean — the system prompt and two exchanges filled it, and a
+     * chat that forgets what you just asked looks like a model that cannot think.
      */
     val contextTokens: Int,
     /** Below this much total RAM, the model is likely to be killed or crawl. Guidance only. */
@@ -48,12 +52,66 @@ data class ModelSpec(
     /** True for models big enough that the phone warms up noticeably while they answer. */
     val heavy: Boolean = false,
     /** The bundle carries an image encoder, so photos can be part of a question. */
-    val vision: Boolean = false
+    val vision: Boolean = false,
+    /** How this model picks its words, as its publisher recommends. */
+    val sampling: Sampling = Sampling.GEMMA
 ) {
     val fileName: String get() = "$id.litertlm"
 }
 
+/**
+ * Word-picking settings, per model, taken from whoever trained it.
+ *
+ * One global setting cannot be right: publishers' recommended temperatures run from
+ * under 0.1 (Mistral) to 1.0 (Google, IBM), and the two coherent strategies — high
+ * temperature with no penalty, or low temperature with a repetition penalty — do not
+ * mix. maik used to apply 0.8 to everything, which was Gemma's recipe turned down by
+ * a fifth for Gemma and eight times too hot for LFM: flat on one, rambling on the
+ * other. The runtime exposes only these three knobs (no min-p, no repetition
+ * penalty), so a recommendation that leans on a missing knob is adapted, and says so.
+ */
+data class Sampling(val temperature: Double, val topK: Int, val topP: Double) {
+    companion object {
+        /**
+         * Google's configuration for every Gemma 4 model, "across all use cases" in
+         * the model card's own words, and in each repo's generation_config.json.
+         */
+        val GEMMA = Sampling(temperature = 1.0, topK = 64, topP = 0.95)
+
+        /**
+         * Liquid recommends 0.1 with top-k 50 and a 1.05 repetition penalty. The
+         * runtime has no repetition penalty, and near-greedy decoding without one
+         * is how small models fall into loops, so the temperature is raised just
+         * enough to break those; top-p is off because Liquid specifies none.
+         */
+        val LFM = Sampling(temperature = 0.3, topK = 50, topP = 1.0)
+    }
+}
+
 object Models {
+    /**
+     * The same Gemma 4 generation at twice the effective size, from the same ungated
+     * litert-community repo under the same Apache 2.0 licence. Checked before listing:
+     * the bundle opens with the LITERTLM magic and carries the vision and audio
+     * encoders, and 0.67 GB of it is a memory-mapped embedding table that is read on
+     * demand rather than held in RAM — which is why it fits where Phi-4-mini, a dense
+     * model of similar file size, did not.
+     */
+    val GEMMA_4_E4B = ModelSpec(
+        id = "gemma-4-e4b-it",
+        label = "Gemma 4 E4B",
+        params = "4B effective",
+        blurbRes = R.string.model_blurb_gemma_e4b,
+        heavy = true,
+        vision = true,
+        url = "https://huggingface.co/litert-community/gemma-4-E4B-it-litert-lm/" +
+            "resolve/f254b5ba6e36f7d89cc7892e268e9877bc20f0a0/gemma-4-E4B-it.litertlm",
+        approxBytes = 3_659_530_240L,
+        contextTokens = 4096,
+        minRamBytes = 8L * 1024 * 1024 * 1024,
+        sha256 = "0b2a8980ce155fd97673d8e820b4d29d9c7d99b8fa6806f425d969b145bd52e0"
+    )
+
     val GEMMA_4_E2B = ModelSpec(
         id = "gemma-4-e2b-it",
         label = "Gemma 4 E2B",
@@ -64,7 +122,7 @@ object Models {
         url = "https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm/" +
             "resolve/b3ca0d2f076785a8f4b2219ddbd2bdb99954eae1/gemma-4-E2B-it.litertlm",
         approxBytes = 2_588_147_712L,
-        contextTokens = 2048,
+        contextTokens = 4096,
         minRamBytes = 6L * 1024 * 1024 * 1024,
         sha256 = "181938105e0eefd105961417e8da75903eacda102c4fce9ce90f50b97139a63c"
     )
@@ -74,15 +132,16 @@ object Models {
         label = "LFM2.5 1.2B",
         params = "1.2B · int4",
         blurbRes = R.string.model_blurb_lfm,
+        sampling = Sampling.LFM,
         url = "https://huggingface.co/litert-community/LFM2.5-1.2B-Instruct/" +
             "resolve/eb5e75a985a46b5d5707282539d985fdd34e2a10/LFM2.5-1.2B-Instruct_int4.litertlm",
         approxBytes = 736_015_744L,
-        contextTokens = 2048,
+        contextTokens = 4096,
         minRamBytes = 4L * 1024 * 1024 * 1024,
         sha256 = "a28b5c59ac204e2e51c1f98d2d6db6982f0e12da59a268fe498edcb33237e906"
     )
 
-    val ALL = listOf(GEMMA_4_E2B, LFM_2_5_1_2B)
+    val ALL = listOf(GEMMA_4_E4B, GEMMA_4_E2B, LFM_2_5_1_2B)
 
     /**
      * Gemma, because answer quality is the point. It is the warmer of the two — it
@@ -93,43 +152,54 @@ object Models {
 
     /**
      * A hard ceiling on what may be offered. Phi-4-mini at 3.7 GB ran the phone hot
-     * enough to throttle, took over a minute per answer and then locked up. Gemma 4
-     * E2B at 2.6 GB is the largest thing allowed through; anything near Phi is not.
+     * enough to throttle, took over a minute per answer and then locked up: a dense
+     * model re-reads all of itself for every word. Gemma 4 E4B is the one exception
+     * this ceiling admits, because a sixth of its file is an embedding table that is
+     * looked up, not re-read. Anything else this size needs the same reason.
      */
-    const val MAX_SENSIBLE_BYTES = 2_700_000_000L
+    const val MAX_SENSIBLE_BYTES = 3_700_000_000L
 
     fun byId(id: String?): ModelSpec = ALL.firstOrNull { it.id == id } ?: DEFAULT
+
+    /**
+     * What a fresh install offers first. The strongest model on a phone with room for
+     * it, the quicker one everywhere else: E4B needs memory to spare beyond itself,
+     * and a 12 GB phone reports a little over 11 once the system has taken its share.
+     */
+    fun defaultFor(totalRamBytes: Long): ModelSpec =
+        if (totalRamBytes >= ROOMY_PHONE_BYTES) GEMMA_4_E4B else DEFAULT
+
+    private const val ROOMY_PHONE_BYTES = 10L * 1024 * 1024 * 1024
 }
 
 /**
  * What the model is told before every conversation.
  *
- * The important part is the second half. Trained on assistants that can search and
- * book things, a small model will happily offer to "check availability" and ask for
- * dates it can do nothing with. Saying plainly that there is no connection and no
- * tools turns three wasted turns into one honest answer.
+ * Deliberately this short. The window is small and every token spent here is a token
+ * the model cannot spend on the question or on remembering the chat — an earlier
+ * version ran to three hundred, a sixth of the whole window, and a 2B model given
+ * that many rules follows the rules instead of answering. One fact it cannot work out
+ * for itself (there is no connection, so offering to look something up wastes a turn)
+ * and one instruction (answer anyway, and say when you are unsure) is the whole job.
  */
 const val DEFAULT_SYSTEM_PROMPT =
-    "You are maik, an assistant running entirely on the user's phone, offline.\n\n" +
-        "You have no internet, no search, no apps, no location and no live data. You " +
-        "cannot look anything up, check prices or availability, book or order anything, " +
-        "send messages or open links. Never offer to do those things and never ask for " +
-        "details you could only use by doing them.\n\n" +
-        "Be useful and be interesting. Commit to an answer in the first reply: give the " +
-        "specifics you are confident about, and where the exact figure or name would " +
-        "need looking up, give the shape of the answer instead — how it usually works, " +
-        "what it roughly costs, what to watch out for. Have an opinion when one is " +
-        "asked for. Enjoy the questions that are meant to be fun.\n\n" +
-        "Flag uncertainty in passing, not as a paragraph: one short clause is enough, " +
-        "and never open with a disclaimer. Do not invent an exact command, price, " +
-        "timetable or quotation to look thorough — say that part needs checking and " +
-        "answer the rest. Keep it concise."
+    "You are maik, a knowledgeable assistant running on the user's phone with no " +
+        "internet access.\n\n" +
+        "Answer the question directly, from what you know. You cannot look anything up, " +
+        "so never offer to — just give the best answer you have. If you are unsure, say " +
+        "so in a few words and answer anyway."
 
 sealed interface Download {
     /** [verifying] is true while the finished file is checked, which takes a while. */
     data class Progress(val bytes: Long, val total: Long, val verifying: Boolean = false) : Download
     data class Done(val file: File, val modelId: String) : Download
     data class Failed(val modelId: String, val reason: String, val cancelled: Boolean = false) : Download
+}
+
+/** Total memory on this phone, or 0 if the system will not say. */
+fun totalRam(context: Context): Long {
+    val manager = context.getSystemService(Context.ACTIVITY_SERVICE) as? android.app.ActivityManager ?: return 0
+    return android.app.ActivityManager.MemoryInfo().also { manager.getMemoryInfo(it) }.totalMem
 }
 
 class ModelStore(context: Context) {
@@ -141,7 +211,8 @@ class ModelStore(context: Context) {
     private val cacheRoot = File(context.filesDir, "litertlm-cache")
     private val prefs = context.getSharedPreferences("maik", Context.MODE_PRIVATE)
 
-    var spec: ModelSpec = Models.byId(prefs.getString("model", null))
+    var spec: ModelSpec = prefs.getString("model", null)?.let(Models::byId)
+        ?: Models.defaultFor(totalRam(app))
         private set
 
     var haptics: Boolean = prefs.getBoolean("haptics", true)

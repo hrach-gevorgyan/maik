@@ -78,11 +78,12 @@ download continues where it stopped. That is the only download it will ever ask 
 
 ## The models
 
-Two ungated models, both built to run on a phone.
+Three ungated models, all built to run on a phone.
 
 | Model | Download | License | Character |
 |---|---|---|---|
-| **Gemma 4 E2B** — default | 2.6 GB | Apache 2.0 | Google's on-device model. The most capable here, and the only one that can look at a photo |
+| **Gemma 4 E4B** — default on 12 GB phones | 3.7 GB | Apache 2.0 | The smartest here. Sees photos. Slower and warmer than E2B |
+| **Gemma 4 E2B** — default elsewhere | 2.6 GB | Apache 2.0 | Google's on-device model. Quick, and sees photos |
 | **LFM2.5 1.2B** | 0.7 GB | LFM Open License | A third of the download, quick, easy on the battery. Text only |
 
 Switch from the chat header or in Settings. Each stays on disk once fetched. Why these
@@ -166,7 +167,7 @@ One typeface, one accent, no decoration.
 ## Known limits
 
 - **The model is small** — see [what to expect](#what-to-expect).
-- **Long chats forget.** Context is 2048 tokens, roughly 20 short exchanges; older
+- **Long chats forget.** Context is 4096 tokens, roughly 30 short exchanges; older
   turns are dropped first, and the chat says so.
 - **One download at a time.** Starting a second while one runs tells you to wait.
 - **First load is slow.** The runtime prepares a cached copy of the model once; later

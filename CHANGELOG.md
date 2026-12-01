@@ -7,6 +7,35 @@ when maik gains something, the last one when something gets fixed.
 
 ---
 
+## 3.1.0 — 2 December 2026
+
+**maik answers again.** 3.0 made it cautious to the point of being useless: it
+hedged, refused, and got simple questions wrong. Four things were holding it back,
+and only one of them was the model.
+
+**The rules were drowning the question.** Every conversation began with about three
+hundred tokens of instructions, almost all of them prohibitions, inside a window of
+two thousand. A small model given that many rules spends itself obeying them. The
+instructions are now three sentences: you are offline, so don't offer to look things
+up; answer from what you know; say when you're unsure, and answer anyway.
+
+**Each model is now tuned the way its maker says.** maik ran every model at the same
+setting, which was Gemma's own recipe turned down a fifth — the flatness you noticed.
+Gemma now runs at exactly Google's published configuration, and LFM at Liquid's, as
+closely as the runtime allows.
+
+**It remembers more and finishes its sentences.** The conversation window doubles to
+4,096 tokens, so a chat holds about thirty exchanges instead of two or three before it
+forgets. Replies may run twice as long before they are cut off — a lot of the "wrong"
+answers were right answers that stopped halfway.
+
+**A smarter model.** Gemma 4 E4B joins the catalogue: the same family as E2B at twice
+the effective size, still able to see photos, 3.7 GB. On phones with room for it —
+10 GB of memory or more — it is what a new install offers first. It is slower and
+warmer than E2B, which stays available and remains the default on smaller phones.
+
+---
+
 ## 3.0.0 — 17 September 2026
 
 **The baseline.** Everything up to here was maik finding its shape. This release is

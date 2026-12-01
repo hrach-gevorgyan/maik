@@ -86,7 +86,7 @@ never touches a server, carries everything but the models.
 **Heat is a design constraint, not an accident.** Writing a reply re-reads the whole
 model for every word, so decoding is memory-bandwidth-bound and heat scales with model
 size. maik decodes on the CPU with three threads (four with Keep cool off), caps
-replies at 384 tokens (768 with Keep cool off), refuses to start while the phone is
+replies at 768 tokens (1536 with Keep cool off), refuses to start while the phone is
 already throttling, and stops a reply if it gets there.
 
 **All user-facing text lives in `res/values/strings.xml`.** English is the source

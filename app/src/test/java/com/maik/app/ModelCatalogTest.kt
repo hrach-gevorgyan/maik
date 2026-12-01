@@ -115,4 +115,26 @@ class ModelCatalogTest {
             assertTrue("${spec.id} has no sha256", Regex("^[0-9a-f]{64}$").matches(spec.sha256))
         }
     }
+
+    /**
+     * Sampling was once tuned by feel to 0.8 for every model, which made Gemma flat.
+     * These are the publishers' numbers; change them only with a source.
+     */
+    @Test
+    fun `gemma models sample exactly as Google recommends`() {
+        Models.ALL.filter { it.id.startsWith("gemma-") }.forEach { spec ->
+            assertEquals("${spec.id} temperature", 1.0, spec.sampling.temperature, 0.0)
+            assertEquals("${spec.id} top-k", 64, spec.sampling.topK)
+            assertEquals("${spec.id} top-p", 0.95, spec.sampling.topP, 0.0)
+        }
+    }
+
+    @Test
+    fun `every sampler is something the runtime can use`() {
+        Models.ALL.forEach { spec ->
+            assertTrue("${spec.id} temperature", spec.sampling.temperature in 0.0..2.0)
+            assertTrue("${spec.id} top-k", spec.sampling.topK >= 1)
+            assertTrue("${spec.id} top-p", spec.sampling.topP > 0.0 && spec.sampling.topP <= 1.0)
+        }
+    }
 }

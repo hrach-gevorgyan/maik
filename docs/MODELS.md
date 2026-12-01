@@ -12,8 +12,9 @@ app's own process. The catalogue lives in
 
 | Model | Download | Context | License | Character |
 |---|---|---|---|---|
-| **Gemma 4 E2B** — default | 2.6 GB | 2048 | Apache 2.0 | Google's on-device model. The most capable here, and the only one that can look at a photo |
-| **LFM2.5 1.2B** | 0.7 GB | 2048 | LFM Open License | A third of the download, quicker, easier on the battery. Text only |
+| **Gemma 4 E4B** — default with 10 GB+ RAM | 3.7 GB | 4096 | Apache 2.0 | Twice E2B's effective size. Vision and audio encoders in the bundle |
+| **Gemma 4 E2B** — default otherwise | 2.6 GB | 4096 | Apache 2.0 | Google's on-device model. Quick, and sees photos |
+| **LFM2.5 1.2B** | 0.7 GB | 4096 | LFM Open License | A third of the download, quicker, easier on the battery. Text only |
 
 Each stays on disk once fetched. A conversation remembers the model it started with,
 and maik asks before answering an old chat with a different one.
@@ -83,10 +84,22 @@ garbled replies of 1.4 and 1.5.
 Two things maik does control:
 
 - **The standing instructions**, `DEFAULT_SYSTEM_PROMPT`, handed over before every
-  conversation. They tell the model it is offline with no tools, ask it to commit to
-  an answer rather than hedge, and ask it not to invent exact figures to look
-  thorough. Editable in Settings; a prompt the user has written is never replaced by
-  an update.
-- **Sampling.** `temperature 0.8 / topK 64 / topP 0.95`. Lower makes a small model
-  flat and evasive, higher makes it invent commands and prices with total confidence.
-  The seed changes every turn so Regenerate genuinely differs.
+  conversation. Three sentences, on purpose: one fact the model cannot work out (it is
+  offline, so offering to look things up wastes a turn) and one instruction (answer
+  anyway, and say when unsure). An earlier version ran to ~300 tokens of rules in a
+  2048-token window, and a 2B model given that many prohibitions obeys them instead of
+  answering. Editable in Settings; a prompt the user wrote is never replaced by an update.
+- **Sampling, per model, from its publisher.** Never one global guess — recommended
+  temperatures run from under 0.1 (Mistral) to 1.0 (Google, IBM).
+
+  | Model | temperature | top-k | top-p | Source |
+  |---|---|---|---|---|
+  | Gemma 4 E4B, E2B | 1.0 | 64 | 0.95 | Gemma 4 model card ("across all use cases") and `generation_config.json` |
+  | LFM2.5 1.2B | 0.3 | 50 | off | Liquid says 0.1 + top-k 50 + repetition penalty 1.05; the runtime has no repetition penalty, so the temperature is raised to keep it out of loops |
+
+  The runtime exposes only temperature, top-k and top-p — no min-p, no repetition
+  penalty — so recommendations that rely on those are adapted, and the table says how.
+  A unit test pins the Gemma values. The seed changes every turn so Regenerate differs.
+
+  Worth knowing: Liquid's own card says LFM2.5 is *not* recommended for
+  knowledge-intensive questions. For a general pocket assistant, Gemma is the one to use.

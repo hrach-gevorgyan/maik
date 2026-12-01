@@ -25,7 +25,7 @@ Some of this is the model and some of it is fixable:
   differs.
 - **Edit the instructions** in Settings → Instructions if you want a different voice or
   standing rules. Your own wording is never replaced by an update.
-- **Start a new chat** for a new subject. Context is 2048 tokens; a long thread pushes
+- **Start a new chat** for a new subject. Context is 4096 tokens; a long thread pushes
   the beginning out, and the chat says so when that happens.
 
 For anything with an exact answer — a price, a timetable, a command, a citation —
