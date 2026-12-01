@@ -405,9 +405,21 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
     /** Total memory on this phone, for warning before a model that won't fit. */
     fun totalRamBytes(): Long = totalRam(getApplication())
 
-    /** Dismisses the "ready" confirmation and gets on with it. */
-    fun acknowledgeInstall() {
-        if (currentId == null) newChat() else screen = Screen.Chat
+    /**
+     * The setup screen's one button. Choosing a model there is choosing it for new
+     * chats too; one already on the phone opens a chat at once instead of fetching.
+     */
+    fun downloadModel(model: ModelSpec) {
+        // A running download owns the target until it ends.
+        if (stage is Stage.Downloading) return
+        target = model
+        if (store.isReady(model)) startChatWith(model) else startDownload()
+    }
+
+    /** A new chat with this model, which loads while the chat opens. */
+    private fun startChatWith(model: ModelSpec) {
+        store.select(model)
+        newChat()
     }
 
     fun openSettings() {
@@ -806,9 +818,9 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                 stage = next
                 when (effect) {
                     Effect.None -> Unit
-                    // Only confirm on the download screen; in a chat the status strip
-                    // simply disappears once the model is ready.
-                    Effect.ConfirmAndLoad -> loadEngine(target)
+                    // Finished on the download screen: no "ready" stop, straight into a
+                    // new chat, whose status strip shows the model loading.
+                    Effect.OpenChat -> startChatWith(target)
 
                     // A download finishing in the background is only loaded if the open chat
                     // is waiting for it; otherwise it would evict the model in use.
