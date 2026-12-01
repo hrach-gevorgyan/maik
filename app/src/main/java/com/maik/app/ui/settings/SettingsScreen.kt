@@ -162,14 +162,14 @@ private fun MenuRow(title: String, detail: String, onClick: () -> Unit) {
             Text(
                 detail,
                 style = MaterialTheme.typography.bodyMedium,
-                color = scheme.onSurfaceVariant.copy(alpha = 0.64f),
+                color = scheme.muted,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
         }
         Spacer(Modifier.width(12.dp))
         Box(Modifier.rotate(180f)) {
-            ChevronLeft(scheme.onSurfaceVariant.copy(alpha = 0.64f))
+            ChevronLeft(scheme.muted)
         }
     }
 }
@@ -295,7 +295,7 @@ private fun ModelRow(
             Text(
                 stringResource(R.string.settings_heavy_model),
                 style = MaterialTheme.typography.bodyMedium,
-                color = scheme.onSurfaceVariant.copy(alpha = 0.64f)
+                color = scheme.muted
             )
         }
 
@@ -336,7 +336,7 @@ private fun ModelRow(
             Text(
                 stringResource(R.string.settings_partial_present, fileSize(partial), fileSize(model.approxBytes)),
                 style = MaterialTheme.typography.bodyMedium,
-                color = scheme.onSurfaceVariant.copy(alpha = 0.64f)
+                color = scheme.muted
             )
             RowAction(stringResource(R.string.settings_remove_partial), scheme.error) { vm.removePartialDownload(model) }
         }
@@ -344,7 +344,7 @@ private fun ModelRow(
             Text(
                 stringResource(R.string.settings_wait_for_load),
                 style = MaterialTheme.typography.bodyMedium,
-                color = scheme.onSurfaceVariant.copy(alpha = 0.64f)
+                color = scheme.muted
             )
         }
     }
@@ -398,7 +398,7 @@ private fun AppearancePage(vm: ChatViewModel) {
             Text(
                 stringResource(R.string.settings_dark_is_the_design_maik),
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.64f)
+                color = MaterialTheme.colorScheme.muted
             )
             Spacer(Modifier.height(18.dp))
 
@@ -486,7 +486,7 @@ private fun InstructionsPage(vm: ChatViewModel) {
             Text(
                 stringResource(R.string.settings_a_standing_note_handed_to),
                 style = MaterialTheme.typography.bodyMedium,
-                color = scheme.onSurfaceVariant.copy(alpha = 0.64f)
+                color = scheme.muted
             )
             Spacer(Modifier.height(18.dp))
             EditorField(
@@ -501,7 +501,7 @@ private fun InstructionsPage(vm: ChatViewModel) {
                 Text(
                     pluralStringResource(R.plurals.settings_character_count, draft.length, draft.length),
                     style = MaterialTheme.typography.labelSmall,
-                    color = scheme.onSurfaceVariant.copy(alpha = 0.64f)
+                    color = scheme.muted
                 )
                 Spacer(Modifier.weight(1f))
                 if (draft != DEFAULT_SYSTEM_PROMPT) {
@@ -575,7 +575,7 @@ private fun StoragePage(vm: ChatViewModel) {
                 Text(
                     stringResource(R.string.settings_backup_explainer),
                     style = MaterialTheme.typography.bodyMedium,
-                    color = scheme.onSurfaceVariant.copy(alpha = 0.64f)
+                    color = scheme.muted
                 )
                 Spacer(Modifier.height(12.dp))
                 if (vm.conversations.isNotEmpty()) {
@@ -671,7 +671,7 @@ private fun BehaviourPage(vm: ChatViewModel) {
                     Backend.NONE -> stringResource(R.string.settings_no_model_is_loaded_yet)
                 },
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.64f)
+                color = MaterialTheme.colorScheme.muted
             )
         }
     }
@@ -694,7 +694,7 @@ private fun AboutPage(vm: ChatViewModel) {
             Text(
                 stringResource(R.string.settings_maik_runs_its_model_locally),
                 style = MaterialTheme.typography.bodyMedium,
-                color = scheme.onSurfaceVariant.copy(alpha = 0.64f)
+                color = scheme.muted
             )
             Spacer(Modifier.height(20.dp))
             LabelledValue(stringResource(R.string.settings_version), BuildConfig.VERSION_NAME)
@@ -715,7 +715,7 @@ private fun AboutPage(vm: ChatViewModel) {
             Text(
                 stringResource(R.string.settings_model_downloads_from_huggingface_co),
                 style = MaterialTheme.typography.bodyMedium,
-                color = scheme.onSurfaceVariant.copy(alpha = 0.64f)
+                color = scheme.muted
             )
 
             Spacer(Modifier.height(28.dp))
@@ -728,7 +728,7 @@ private fun AboutPage(vm: ChatViewModel) {
             Text(
                 stringResource(R.string.settings_each_model_carries_the_licence),
                 style = MaterialTheme.typography.bodyMedium,
-                color = scheme.onSurfaceVariant.copy(alpha = 0.64f)
+                color = scheme.muted
             )
 
             Spacer(Modifier.height(24.dp))
@@ -772,7 +772,7 @@ private fun LabelledValue(label: String, value: String) {
         Text(
             label,
             style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.64f),
+            color = MaterialTheme.colorScheme.muted,
             modifier = Modifier.width(110.dp)
         )
         Text(
@@ -810,7 +810,7 @@ private fun ToggleRow(
             Text(
                 detail,
                 style = MaterialTheme.typography.bodyMedium,
-                color = scheme.onSurfaceVariant.copy(alpha = 0.64f)
+                color = scheme.muted
             )
         }
         Spacer(Modifier.width(14.dp))
@@ -821,7 +821,7 @@ private fun ToggleRow(
             colors = SwitchDefaults.colors(
                 checkedThumbColor = scheme.onPrimary,
                 checkedTrackColor = scheme.primary,
-                uncheckedThumbColor = scheme.onSurfaceVariant.copy(alpha = 0.64f),
+                uncheckedThumbColor = scheme.muted,
                 uncheckedTrackColor = scheme.surface,
                 uncheckedBorderColor = scheme.outline
             )

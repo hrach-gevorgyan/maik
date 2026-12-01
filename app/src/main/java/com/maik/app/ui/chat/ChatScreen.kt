@@ -647,7 +647,7 @@ private fun ChatEmptyState(modelLabel: String, ready: Boolean, onStarter: (Strin
             if (ready) stringResource(R.string.chat_running_on_this_phone_nothing, modelLabel)
             else stringResource(R.string.chat_everything_here_stays_on_this, modelLabel),
             style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.64f)
+            color = MaterialTheme.colorScheme.muted
         )
         Spacer(Modifier.height(20.dp))
         // The things people most often want from a phone with no signal. Each one starts
@@ -731,7 +731,7 @@ private fun ContextNotice(text: String) {
         Text(
             text,
             style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.64f)
+            color = MaterialTheme.colorScheme.muted
         )
     }
 }
@@ -790,7 +790,7 @@ private fun ModelPicker(
                             if (model.id in installed) stringResource(R.string.chat_model_on_phone) else stringResource(R.string.chat_mb, fileSize(model.approxBytes)),
                             style = MaterialTheme.typography.labelSmall,
                             color = if (model.id in installed) scheme.primary
-                            else scheme.onSurfaceVariant.copy(alpha = 0.64f)
+                            else scheme.muted
                         )
                     }
                 }
@@ -820,7 +820,7 @@ private fun EditMessageDialog(initial: String, onSend: (String) -> Unit, onDismi
                 Text(
                     stringResource(R.string.chat_everything_after_this_message_will),
                     style = MaterialTheme.typography.labelSmall,
-                    color = scheme.onSurfaceVariant.copy(alpha = 0.64f)
+                    color = scheme.muted
                 )
             }
         },
@@ -869,7 +869,7 @@ private fun SpeedLine(stats: String) {
     Text(
         stats,
         style = MaterialTheme.typography.labelSmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.64f),
+        color = MaterialTheme.colorScheme.muted,
         modifier = Modifier.padding(start = 8.dp, top = 4.dp)
     )
 }
@@ -900,7 +900,7 @@ private fun FindBar(
         }
         Box(Modifier.weight(1f).padding(horizontal = 4.dp)) {
             if (query.isEmpty()) {
-                Text(label, style = MaterialTheme.typography.bodyLarge, color = scheme.onSurfaceVariant.copy(alpha = 0.64f))
+                Text(label, style = MaterialTheme.typography.bodyLarge, color = scheme.muted)
             }
             androidx.compose.foundation.text.BasicTextField(
                 value = query,

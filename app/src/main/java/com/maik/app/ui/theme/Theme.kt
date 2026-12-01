@@ -19,6 +19,7 @@ import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
 import com.maik.app.*
@@ -127,9 +128,29 @@ private val MaikType = Typography(
     titleMedium = style(16, 600, 22, -0.2),
     bodyLarge = style(16, 400, 24, -0.1),
     bodyMedium = style(15, 400, 22, -0.1),
+    // For sentences that are secondary: notices, hints, descriptions. labelSmall's wide
+    // tracking suits a two-word ALL-CAPS tag and makes a whole sentence hard to read,
+    // most of all for someone reading in a second language.
+    bodySmall = style(13, 400, 18, 0.0),
     labelLarge = style(14, 600, 18, 0.0),
+    /** Short tags only — "PINNED", "MODEL". Never a sentence; use bodySmall. */
     labelSmall = style(11, 600, 14, 1.2)
 )
+
+/**
+ * Three corner sizes and no others. The app had grown eight (8 to 24 dp), so nothing
+ * quite matched anything else.
+ */
+object Corners {
+    /** Chips, small fields, code blocks. */
+    val small = androidx.compose.foundation.shape.RoundedCornerShape(12.dp)
+
+    /** Cards, sheets, the composer, message bubbles. */
+    val card = androidx.compose.foundation.shape.RoundedCornerShape(18.dp)
+
+    /** Buttons and pills. */
+    val pill = androidx.compose.foundation.shape.CircleShape
+}
 
 @Composable
 fun MaikTheme(mode: ThemeMode = ThemeMode.SYSTEM, content: @Composable () -> Unit) {

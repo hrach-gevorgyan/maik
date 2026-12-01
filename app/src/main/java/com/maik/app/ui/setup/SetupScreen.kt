@@ -126,7 +126,7 @@ fun SetupScreen(vm: ChatViewModel) {
                     Text(
                         stringResource(R.string.setup_wi_fi_recommended_nothing_you),
                         style = MaterialTheme.typography.bodyMedium,
-                        color = scheme.onSurfaceVariant.copy(alpha = 0.64f)
+                        color = scheme.muted
                     )
                     Spacer(Modifier.height(20.dp))
                     // Said once, here, before anyone spends 2.6 GB on it: this is a
@@ -164,7 +164,7 @@ fun SetupScreen(vm: ChatViewModel) {
                             else -> stringResource(R.string.setup_connecting)
                         },
                         style = MaterialTheme.typography.bodyMedium,
-                        color = scheme.onSurfaceVariant.copy(alpha = 0.64f)
+                        color = scheme.muted
                     )
                     Spacer(Modifier.weight(1f))
                     if (started && !s.verifying) {
@@ -179,7 +179,7 @@ fun SetupScreen(vm: ChatViewModel) {
                 Text(
                     stringResource(R.string.setup_keeps_going_if_you_lock),
                     style = MaterialTheme.typography.bodyMedium,
-                    color = scheme.onSurfaceVariant.copy(alpha = 0.64f)
+                    color = scheme.muted
                 )
                 Spacer(Modifier.height(22.dp))
                 OutlineButton(stringResource(R.string.setup_cancel), onClick = vm::cancelDownload)
@@ -195,7 +195,7 @@ fun SetupScreen(vm: ChatViewModel) {
                 Text(
                     stringResource(R.string.setup_first_load_takes_a_moment),
                     style = MaterialTheme.typography.bodyMedium,
-                    color = scheme.onSurfaceVariant.copy(alpha = 0.64f)
+                    color = scheme.muted
                 )
                 Spacer(Modifier.height(20.dp))
                 TypingDots()
@@ -220,7 +220,7 @@ fun SetupScreen(vm: ChatViewModel) {
                     Text(
                         stringResource(R.string.setup_it_lives_on_this_phone),
                         style = MaterialTheme.typography.bodyLarge,
-                        color = scheme.onSurfaceVariant.copy(alpha = 0.64f)
+                        color = scheme.muted
                     )
                     Spacer(Modifier.height(26.dp))
                     BigButton(stringResource(R.string.setup_start_chatting), onClick = vm::acknowledgeInstall)
@@ -344,7 +344,7 @@ private fun BrokenState(vm: ChatViewModel, stage: Stage.Broken, onRefetch: () ->
                     // first line is the only part that ever means anything.
                     stage.detail.lineSequence().first().take(240),
                     style = MaterialTheme.typography.bodyMedium,
-                    color = scheme.onSurfaceVariant.copy(alpha = 0.64f)
+                    color = scheme.muted
                 )
             }
         }
@@ -401,7 +401,7 @@ private fun SpecRow(label: String, value: String) {
         Text(
             label,
             style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.64f),
+            color = MaterialTheme.colorScheme.muted,
             modifier = Modifier.widthIn(min = 78.dp)
         )
         Text(

@@ -92,7 +92,7 @@ internal fun Composer(
                         else -> stringResource(R.string.chat_ask_maik_anything)
                     },
                     style = MaterialTheme.typography.bodyLarge,
-                    color = scheme.onSurfaceVariant.copy(alpha = 0.64f)
+                    color = scheme.muted
                 )
             }
             // The hoisted string is the one truth; this only adds the cursor to it. Text

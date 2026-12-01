@@ -99,8 +99,8 @@ object Models {
      */
     val GEMMA_4_E4B = ModelSpec(
         id = "gemma-4-e4b-it",
-        label = "Gemma 4 E4B",
-        params = "4B effective",
+        label = "Smart",
+        params = "Gemma 4 E4B",
         blurbRes = R.string.model_blurb_gemma_e4b,
         heavy = true,
         vision = true,
@@ -115,10 +115,9 @@ object Models {
 
     val GEMMA_4_E2B = ModelSpec(
         id = "gemma-4-e2b-it",
-        label = "Gemma 4 E2B",
-        params = "2B effective",
+        label = "Fast",
+        params = "Gemma 4 E2B",
         blurbRes = R.string.model_blurb_gemma,
-        heavy = true,
         vision = true,
         url = "https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm/" +
             "resolve/b3ca0d2f076785a8f4b2219ddbd2bdb99954eae1/gemma-4-E2B-it.litertlm",

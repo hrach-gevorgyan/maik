@@ -169,8 +169,8 @@ Everything you start stays on this phone.</string>
     <string name="model_not_enough_memory">There isn\'t enough free memory to load %1$s. Close other apps, or pick a smaller model.</string>
     <string name="model_could_not_be_loaded">%1$s could not be loaded.</string>
     <string name="model_not_loaded_yet">%1$s isn\'t loaded yet.</string>
-    <string name="model_blurb_gemma_e4b">The smartest here: twice the size of E2B, slower and warmer. Best on phones with 8 GB of memory or more.</string>
-    <string name="model_blurb_gemma">Google\'s model built for phones. Quick, and sees photos.</string>
+    <string name="model_blurb_gemma_e4b">Best answers. Slower, and needs 8 GB of memory.</string>
+    <string name="model_blurb_gemma">Quick replies. Good for most questions.</string>
     <string name="download_server_answered">The server answered %1$s.</string>
     <string name="download_cannot_continue">The server couldn\'t continue the download. Try again.</string>
     <string name="download_not_enough_space">Not enough free space. Free up %1$s on this phone, then try again.</string>
