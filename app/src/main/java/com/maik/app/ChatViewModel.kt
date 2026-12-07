@@ -22,9 +22,6 @@ import com.google.ai.edge.litertlm.SamplerConfig
 import com.google.ai.edge.litertlm.ThinkingConfig
 import com.maik.app.data.*
 import com.maik.app.engine.*
-import java.time.LocalDate
-import java.time.format.DateTimeFormatter
-import java.util.Locale
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -149,6 +146,14 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
     var shortAnswers by mutableStateOf(true)
         private set
 
+    /** Whether the next question is thought through first. Spent by sending it. */
+    var think by mutableStateOf(false)
+        private set
+
+    fun toggleThink() {
+        think = !think
+    }
+
     fun toggleAnswerLength() {
         shortAnswers = !shortAnswers
         store.setShortAnswers(shortAnswers)
@@ -194,8 +199,8 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
     private var session: LmConversation? = null
     private var sessionOwner: String? = null
 
-    /** The date the open conversation was told, so one left open past midnight is rebuilt. */
-    private var sessionDay: LocalDate? = null
+    /** Whether the open conversation was set up to think; it can't be changed later. */
+    private var sessionThinks = false
 
     private var job: Job? = null
 
@@ -239,6 +244,9 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
      * by an unrelated heat setting read as the model giving up.
      */
     private val replyCap: Int get() = if (shortAnswers) SHORT_REPLY_TOKENS else LONG_REPLY_TOKENS
+
+    /** Thinking counts against the limit, so it gets room of its own. */
+    private fun capFor(think: Boolean): Int = replyCap + if (think) THINK_TOKENS else 0
 
     /** Set by Stop: a cancelled runtime conversation doesn't answer again, so rebuild it. */
     private var sessionStale = false
@@ -1004,13 +1012,16 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
         // One question at a time, including one still waiting for the model.
         if (prompt.isEmpty() || busy || askWhenLoaded != null) return
         if (photo != null) pendingPhoto = null
+        // Like the photo, Think waits for the next real question.
+        val thinking = think && withPhoto
+        if (withPhoto) think = false
 
         val isFirst = convo.messages.isEmpty()
         replace(convo.id) {
             it.copy(
                 title = if (isFirst) Conversation.titleFrom(prompt) else it.title,
                 modelId = it.modelId ?: target.id,
-                messages = it.messages + Message(prompt, fromUser = true, imagePath = photo),
+                messages = it.messages + Message(prompt, fromUser = true, imagePath = photo, think = thinking),
                 updatedAt = System.currentTimeMillis()
             )
         }
@@ -1138,7 +1149,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                         reply.toString().trim().ifEmpty { "…" },
                         isError = false,
                         stats = statsFor(conversation, started, firstTokenAt, chunks),
-                        truncated = hitReplyCap(tokensWritten(conversation, chunks), replyCap)
+                        truncated = hitReplyCap(tokensWritten(conversation, chunks), capFor(convo.messages.last().think))
                     )
                 }
             } catch (e: CancellationException) {
@@ -1211,21 +1222,22 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
      * different chat, or once this one is close to filling the window.
      */
     private suspend fun sessionFor(convo: Conversation, model: ModelSpec): LmConversation {
-        val today = LocalDate.now()
+        val thinks = convo.messages.last().think
         session?.let { existing ->
-            if (sessionOwner == convo.id && sessionDay == today && !overflowed(existing, model)) return existing
+            if (sessionOwner == convo.id && sessionThinks == thinks &&
+                !overflowed(existing, model)
+            ) return existing
         }
         dropSession()
 
         // Answer length is a standing instruction, not part of your message: a small
-        // model reads an added line as something to comment on. The date and language
-        // lines are kept apart from the editable instructions so your own cannot lose
-        // them: asked in Armenian or Spanish, a small model otherwise drifts back to
-        // English, and it has no other way to know what day it is.
+        // model reads an added line as something to comment on. The language
+        // line is kept apart from the editable instructions so your own cannot lose
+        // it: asked in Armenian or Spanish, a small model otherwise drifts back to
+        // English. No date: given one, it reads every "Dec 2" as this year's.
         val instructions = systemPrompt + "\n\n" +
             text(if (shortAnswers) R.string.style_short_instruction else R.string.style_detailed_instruction) +
-            " " + text(R.string.style_language_instruction) +
-            " Today is " + today.format(DateTimeFormatter.ofPattern("EEEE, d MMMM yyyy", Locale.ENGLISH)) + "."
+            " " + text(R.string.style_language_instruction)
 
         val history = convo.messages.dropLast(1).filterNot { it.isError }
         val recent = ContextBudget.recentTurns(history, model.contextTokens, instructions)
@@ -1241,7 +1253,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                 // Writing a word costs far more energy than reading one, so the
                 // cheapest answer is a shorter one. Long enough for a few paragraphs,
                 // short enough that a looping model gives up rather than cooking.
-                maxOutputToken = replyCap,
+                maxOutputToken = capFor(thinks),
                 // Each model has its own sampling — see Sampling.
                 // The seed changes each turn, so Retry really differs.
                 samplerConfig = SamplerConfig(
@@ -1250,13 +1262,15 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                     temperature = model.sampling.temperature,
                     seed = (System.nanoTime() and 0x7fffffff).toInt()
                 ),
-                thinkingConfig = ThinkingConfig(false)
+                // Capped, so a hard question costs a wait rather than a hot phone. What
+                // it thinks arrives on a separate channel and is never shown.
+                thinkingConfig = if (thinks) ThinkingConfig(true, THINK_TOKENS) else ThinkingConfig(false)
             )
         )
         }
         session = fresh
         sessionOwner = convo.id
-        sessionDay = today
+        sessionThinks = thinks
         return fresh
     }
 
@@ -1305,7 +1319,8 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
         return text(
             R.string.chat_speed_line, ttft, rate,
             text(if (backend == Backend.GPU) R.string.settings_gpu else R.string.settings_cpu)
-        )
+        ) + (if (backend == Backend.GPU) "" else " ×${Thermal.threadsFor(keepCool)}") +
+            (if (LocalEngine.speculative) " · drafter" else "")
     }
 
     private fun finish(
@@ -1432,6 +1447,9 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
         private const val SHORT_REPLY_TOKENS = 768
 
         private const val LONG_REPLY_TOKENS = 1536
+
+        /** The most it may think before answering: about a minute on a phone. */
+        private const val THINK_TOKENS = 400
 
         /** Pieces arrive a token or two at a time; this close to the cap, it was the cap. */
         private const val TRUNCATION_SLACK = 4

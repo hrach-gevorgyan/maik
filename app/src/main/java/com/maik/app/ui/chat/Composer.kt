@@ -12,6 +12,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.MaterialTheme
@@ -57,6 +58,8 @@ internal fun Composer(
     attachEnabled: Boolean = true,
     onAttachUnavailable: () -> Unit = {},
     onRemovePhoto: () -> Unit = {},
+    think: Boolean = false,
+    onToggleThink: (() -> Unit)? = null,
     shortAnswers: Boolean? = null,
     onToggleLength: () -> Unit = {},
     onSend: () -> Unit,
@@ -123,7 +126,8 @@ internal fun Composer(
                     stringResource(R.string.chat_ask_maik_anything),
                     style = MaterialTheme.typography.bodyLarge,
                     color = scheme.muted,
-                    maxLines = 1
+                    maxLines = 1,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
                 )
             }
             // The hoisted string is the one truth; this only adds the cursor to it. Text
@@ -149,6 +153,7 @@ internal fun Composer(
             )
         }
 
+        if (onToggleThink != null) ThinkButton(think, onToggleThink)
         if (shortAnswers != null) LengthChip(shortAnswers, onToggleLength)
 
         ActionButton(
@@ -159,6 +164,41 @@ internal fun Composer(
             onSend = onSend,
             onStop = onStop
         )
+    }
+}
+
+/** A bulb that lights up: think this question through first. Slower, for hard ones. */
+@Composable
+private fun ThinkButton(on: Boolean, onToggle: () -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    val buzz = tap()
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val label = stringResource(R.string.chat_think)
+    val hint = stringResource(R.string.chat_think_on)
+    val source = rememberPressSource()
+    val fill by animateColorAsState(if (on) scheme.primary else Color.Transparent, tween(Motion.NORMAL), label = "think")
+    Box(
+        Modifier
+            .width(40.dp)
+            .height(48.dp)
+            .pressable(source)
+            .semantics { contentDescription = label }
+            .toggleable(
+                value = on,
+                interactionSource = source,
+                indication = null,
+                role = Role.Switch,
+                onValueChange = {
+                    buzz()
+                    if (it) toast(context, hint)
+                    onToggle()
+                }
+            ),
+        contentAlignment = Alignment.Center
+    ) {
+        Box(Modifier.size(36.dp).clip(Corners.pill).background(fill), contentAlignment = Alignment.Center) {
+            BulbGlyph(if (on) scheme.onPrimary else scheme.muted)
+        }
     }
 }
 

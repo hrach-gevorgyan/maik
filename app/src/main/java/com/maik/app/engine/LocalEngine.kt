@@ -5,6 +5,8 @@ import com.google.ai.edge.litertlm.Conversation as LmConversation
 import com.google.ai.edge.litertlm.ConversationConfig
 import com.google.ai.edge.litertlm.Engine
 import com.google.ai.edge.litertlm.EngineConfig
+import com.google.ai.edge.litertlm.SpeculativeDecodingConfig
+import com.google.ai.edge.litertlm.SpeculativeDecodingMode
 import com.maik.app.*
 import com.maik.app.data.*
 import kotlinx.coroutines.CoroutineScope
@@ -47,6 +49,11 @@ object LocalEngine {
     /** True while a reply is being written, so nothing releases the engine underneath it. */
     @Volatile
     var generating: Boolean = false
+
+    /** Whether the loaded model is using its drafter; shown on the speed line. */
+    @Volatile
+    var speculative: Boolean = false
+        private set
 
     /**
      * Gives the model back to the system when memory is short.
@@ -130,15 +137,16 @@ object LocalEngine {
         // Anything the model thinks to itself must not take up room in its memory of
         // the chat: that room is re-read for every word it writes.
         runCatching { com.google.ai.edge.litertlm.ExperimentalFlags.filterChannelContentFromKvCache = true }
+        // The runtime counts tokens only when asked to. Without this the speed line and
+        // the length limit fell back to counting pieces of text, and with the drafter
+        // on one piece can be several tokens.
+        runCatching { com.google.ai.edge.litertlm.ExperimentalFlags.enableBenchmark = true }
 
         // Every busy core is heat. Fewer of them answer a little slower and keep the
         // phone comfortable to hold, which matters more than tokens per second.
         val cpu = LmBackend.CPU(Thermal.threadsFor(keepCool))
 
         fun buildWith(backend: LmBackend, speculative: Boolean): Engine {
-            // A process-wide flag the runtime reads when an engine is created, so it
-            // is set on every load: one model's choice must not leak into the next.
-            com.google.ai.edge.litertlm.ExperimentalFlags.enableSpeculativeDecoding = speculative
             val built = Engine(
                 EngineConfig(
                     modelPath = store.fileFor(spec).absolutePath,
@@ -151,7 +159,12 @@ object LocalEngine {
                     maxNumTokens = spec.contextTokens,
                     // Kept in files, not cache: the system clears cache under pressure,
                     // and losing it turns every later load back into a cold one.
-                    cacheDir = store.cacheFor(spec).absolutePath
+                    cacheDir = store.cacheFor(spec).absolutePath,
+                    // Adaptive: the runtime drops the drafter whenever it measures that
+                    // it isn't helping.
+                    speculativeDecodingConfig = SpeculativeDecodingConfig(
+                        if (speculative) SpeculativeDecodingMode.ADAPTIVE else SpeculativeDecodingMode.OFF
+                    )
                 )
             )
             try {
@@ -160,6 +173,7 @@ object LocalEngine {
                 runCatching { built.close() }
                 throw t
             }
+            this.speculative = speculative
             return built
         }
 

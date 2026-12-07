@@ -249,3 +249,26 @@ internal fun CameraGlyph(tint: Color) {
         drawCircle(tint, radius = w * 0.13f, center = Offset(w * 0.5f, w * 0.56f), style = androidx.compose.ui.graphics.drawscope.Stroke(s))
     }
 }
+
+/** A light bulb: think it through. */
+@Composable
+internal fun BulbGlyph(tint: Color) {
+    Canvas(Modifier.size(20.dp)) {
+        val w = size.width
+        val s = w * 0.09f
+        // The glass: most of a circle, open at the bottom where it meets the cap.
+        drawArc(
+            color = tint,
+            startAngle = 125f,
+            sweepAngle = 290f,
+            useCenter = false,
+            topLeft = Offset(w * 0.22f, w * 0.1f),
+            size = Size(w * 0.56f, w * 0.56f),
+            style = androidx.compose.ui.graphics.drawscope.Stroke(s, cap = StrokeCap.Round)
+        )
+        drawLine(tint, Offset(w * 0.34f, w * 0.61f), Offset(w * 0.4f, w * 0.74f), s, StrokeCap.Round)
+        drawLine(tint, Offset(w * 0.66f, w * 0.61f), Offset(w * 0.6f, w * 0.74f), s, StrokeCap.Round)
+        drawLine(tint, Offset(w * 0.4f, w * 0.75f), Offset(w * 0.6f, w * 0.75f), s, StrokeCap.Round)
+        drawLine(tint, Offset(w * 0.44f, w * 0.89f), Offset(w * 0.56f, w * 0.89f), s, StrokeCap.Round)
+    }
+}

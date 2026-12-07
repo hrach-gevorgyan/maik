@@ -7,7 +7,7 @@ when maik gains something, the last one when something gets fixed.
 
 ---
 
-## 3.3.0 — 2 December 2026
+## 3.3.0 — 7 December 2026
 
 **A new face.** Every screen redone, with ideas from Google AI Edge Gallery,
 PocketPal and Off Grid.
@@ -28,6 +28,21 @@ land straight in a chat when it's done. One question about mobile data, no extra
 pop-ups.
 
 **Settings.** One page instead of six. Technical switches moved under Advanced.
+
+**Straighter answers.** New instructions ask for direct answers with real names and
+facts, and answers vary less from one try to the next. maik is still a small model:
+it can be wrong, above all about exact dates.
+
+**Think.** Tap the bulb before a hard question and maik works it out before answering.
+It takes longer, and switches itself off again after that question.
+
+**Newer engine.** LiteRT-LM 0.19.1. Smart's head start on the next few words now turns
+itself off whenever it isn't helping, and the speed line counts properly.
+
+**Formulas you can read.** N₂ and 1/λ⁴ instead of raw code.
+
+**Smoother.** Text fades in as it is written, messages rise into place, and the back
+gesture shows where it leads.
 
 **Fewer words.** Every message in the app is now a few plain words, without idioms or
 hardware terms.

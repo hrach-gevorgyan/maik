@@ -37,6 +37,8 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.maik.app.R
+import com.maik.app.data.formulaAt
+import com.maik.app.data.readableFormulas
 import com.maik.app.ui.components.TextAction
 import com.maik.app.ui.theme.Corners
 
@@ -152,6 +154,14 @@ fun inlineMarkdown(
 ): AnnotatedString = buildAnnotatedString {
     var i = 0
     while (i < source.length) {
+        // Before the markers: the "_" in a formula is a subscript, not italics.
+        val formula = formulaAt(source, i)
+        if (formula != null) {
+            append(formula.text)
+            i = formula.end
+            continue
+        }
+
         // Checked in place: copying the rest of the string at every character made a
         // long paragraph quadratic, redone on every streamed update.
         val bold = source.startsWith("**", i)
@@ -181,8 +191,8 @@ fun inlineMarkdown(
 
         val inner = source.substring(i + marker.length, close)
         when {
-            bold -> withStyle(SpanStyle(fontWeight = FontWeight(700))) { append(inner) }
-            italic -> withStyle(SpanStyle(fontStyle = FontStyle.Italic)) { append(inner) }
+            bold -> withStyle(SpanStyle(fontWeight = FontWeight(700))) { append(readableFormulas(inner)) }
+            italic -> withStyle(SpanStyle(fontStyle = FontStyle.Italic)) { append(readableFormulas(inner)) }
             code -> withStyle(
                 SpanStyle(
                     fontFamily = FontFamily.Monospace,

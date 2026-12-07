@@ -25,7 +25,9 @@ data class Message(
     /** A photo sent with this message, stored privately in the app's files. */
     val imagePath: String? = null,
     /** The reply was cut off by Stop, so the chat can say it is incomplete. */
-    val stopped: Boolean = false
+    val stopped: Boolean = false,
+    /** Asked with Think on, so Retry thinks again. */
+    val think: Boolean = false
 )
 
 @Immutable
@@ -155,7 +157,7 @@ fun messageKeys(messages: List<Message>): List<String> {
 }
 
 /** A reply as a voice should say it: markdown markers and code fences removed. */
-fun speakableText(markdown: String): String = markdown
+fun speakableText(markdown: String): String = readableFormulas(markdown)
     .replace(Regex("```[a-zA-Z0-9]*"), "")
     .replace(Regex("(?m)^#{1,6}\\s+"), "")
     .replace(Regex("(?m)^\\s*[-*]\\s+"), "")

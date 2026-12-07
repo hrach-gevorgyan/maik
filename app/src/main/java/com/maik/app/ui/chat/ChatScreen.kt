@@ -571,6 +571,8 @@ internal fun ChatScreen(vm: ChatViewModel) {
             attachEnabled = vm.canSeePhotos && (stage is Stage.Ready || stage is Stage.Loading),
             onAttachUnavailable = { toast(context, photoWhy) },
             onRemovePhoto = vm::removePendingPhoto,
+            think = vm.think,
+            onToggleThink = vm::toggleThink,
             shortAnswers = vm.shortAnswers,
             onToggleLength = {
                 vm.toggleAnswerLength()

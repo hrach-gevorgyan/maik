@@ -15,6 +15,8 @@
     <string name="chat_stopped">Stopped</string>
     <string name="chat_thinking">Thinking…</string>
     <string name="chat_thinking_seconds">Thinking… %1$ds</string>
+    <string name="chat_think">Think first</string>
+    <string name="chat_think_on">Thinks first. Slower, for hard questions.</string>
     <string name="chat_starting_model">Starting %1$s…</string>
     <string name="chat_switch_length">Switch answer length</string>
     <string name="chat_length_next_short">Short from your next question</string>

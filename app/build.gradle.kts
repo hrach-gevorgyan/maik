@@ -116,7 +116,7 @@ kotlin {
 dependencies {
     // On-device inference with LiteRT-LM, Google's current runtime. It applies each
     // model's own chat template and stop tokens, which the MediaPipe runtime did not.
-    implementation("com.google.ai.edge.litertlm:litertlm-android:0.17.1")
+    implementation("com.google.ai.edge.litertlm:litertlm-android:0.19.1")
 
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.9.0")
     implementation("androidx.core:core-ktx:1.15.0")

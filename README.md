@@ -45,6 +45,7 @@ After that, the network is never used again. Ask anything, any time, anywhere.
 | 📋 **Copy · Read · Retry** | Right under every answer. Edit any question and ask again. |
 | ✂️ **Short or Long** | One switch: quick answers, or full explanations. |
 | 🔀 **Switch model per chat** | Tap the model chip at the top of any chat. |
+| 💡 **Think** | Tap the bulb before a hard question. Slower, but worked out first. |
 | 🔎 **Search** | Across all chats, and inside one. |
 | 🗂️ **Your chats** | Search, pin, rename, share, back up to a file and restore. |
 | 🚀 **Quick launch** | Home-screen shortcut and Quick Settings tile straight into a new question. |
@@ -97,7 +98,7 @@ phone with Google's LiteRT-LM engine, and are Apache 2.0 licensed.
 maik runs a `.litertlm` model with **[LiteRT-LM](https://github.com/google-ai-edge/LiteRT-LM)**
 inside the app itself. A few things that make it work well on a phone:
 
-- **Each model uses its maker's recommended settings**, not a one-size guess.
+- **Settings start from the maker's own**, tuned for steadier facts.
 - **Smart guesses ahead** with a small built-in helper model, then checks the guess —
   same answers, fewer slow steps.
 - **The model is given back when the phone needs memory**, and reloads on your next

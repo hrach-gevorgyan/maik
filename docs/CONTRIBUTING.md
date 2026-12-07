@@ -15,7 +15,7 @@ cd maik
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
 
-Or open the folder in Android Studio and press Run. JDK 17+, Android Studio Ladybug or
+Or open the folder in Android Studio and press Run. JDK 21+, Android Studio Ladybug or
 newer, an ARM64 device or emulator.
 
 ## Checks

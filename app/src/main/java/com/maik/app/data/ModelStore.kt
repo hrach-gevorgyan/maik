@@ -187,14 +187,12 @@ object Models {
  * that many rules follows the rules instead of answering.
  *
  * It doesn't mention being offline: told that, the model made excuses about it instead
- * of answering. And it asks for a doubtful detail to be left out rather than for doubt
- * to be announced, which a small model turns into refusing the whole question.
+ * of answering. Nor does it mention doubt: a small model cannot tell what it is unsure
+ * of, and asked to leave such details out it left out every fact there was.
  */
 const val DEFAULT_SYSTEM_PROMPT =
-    "You are maik, a knowledgeable assistant.\n\n" +
-        "Always answer directly, with the specific facts you know well. Leave out any " +
-        "date, name or number you are not sure of instead of guessing. If you do not " +
-        "know the answer at all, say so in one sentence."
+    "You are maik, a knowledgeable assistant. Answer directly with real names, years and " +
+        "facts. Give the few you know best."
 
 sealed interface Download {
     /** [verifying] is true while the finished file is checked, which takes a while. */
@@ -333,18 +331,18 @@ class ModelStore(context: Context) {
      * load that died with the note still there turns the drafter off for that model
      * for good, instead of crashing the same way on every launch.
      */
-    fun speculativeAllowed(id: String): Boolean = !device.getBoolean("spec_off_$id", false)
+    fun speculativeAllowed(id: String): Boolean = !device.getBoolean("spec_off_0.19_$id", false)
 
     fun beginSpeculativeAttempt(id: String) = device.edit().putString("loading_spec", id).commit()
 
     fun endSpeculativeAttempt() = device.edit().remove("loading_spec").commit()
 
-    fun disableSpeculative(id: String) = device.edit().putBoolean("spec_off_$id", true).commit()
+    fun disableSpeculative(id: String) = device.edit().putBoolean("spec_off_0.19_$id", true).commit()
 
     /** Run once at launch: a crash during a drafter attempt blames the drafter. */
     fun blameCrashedSpeculativeAttempt() {
         val id = device.getString("loading_spec", null) ?: return
-        if (lastLoadCrashed()) device.edit().putBoolean("spec_off_$id", true).apply()
+        if (lastLoadCrashed()) device.edit().putBoolean("spec_off_0.19_$id", true).apply()
         device.edit().remove("loading_spec").apply()
     }
 

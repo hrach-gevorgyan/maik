@@ -83,12 +83,12 @@ garbled replies of 1.4 and 1.5.
 Two things maik does control:
 
 - **The standing instructions**, `DEFAULT_SYSTEM_PROMPT`, handed over before every
-  conversation. A few sentences, on purpose: answer directly, and leave out a doubtful
-  detail rather than guess it. It doesn't mention being offline, because the model made
+  conversation. A few sentences, on purpose: answer directly, with real facts. Asked to leave
+  out doubtful details, the model left out all of them. It doesn't mention being offline, because it made
   excuses about that instead of answering. An earlier version ran to ~300 tokens of rules in a
   2048-token window, and a 2B model given that many prohibitions obeys them instead of
   answering. Editable in Settings; a prompt the user wrote is never replaced by an update.
-  Today's date, the answer length and the reply language are added after it.
+  The answer length and the reply language are added after it.
 - **Sampling, per model, starting from its publisher.** Never one global guess — recommended
   temperatures run from under 0.1 (Mistral) to 1.0 (Google, IBM).
 
