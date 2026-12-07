@@ -242,7 +242,7 @@
     <string name="style_detailed">Long</string>
     <string name="style_short_instruction">Keep it tight: no preamble, no summary of the question, no padding.</string>
     <string name="style_language_instruction">Reply in the language the user writes in.</string>
-    <string name="style_detailed_instruction">Explain your reasoning and give detail where it helps.</string>
+    <string name="style_detailed_instruction">Give a full answer, with useful detail.</string>
     <string name="shortcut_new_chat_short">New chat</string>
     <string name="shortcut_new_chat_long">Start a new chat</string>
     <string name="tile_label">Ask maik</string>

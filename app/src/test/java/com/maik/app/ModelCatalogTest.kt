@@ -117,13 +117,13 @@ class ModelCatalogTest {
     }
 
     /**
-     * Sampling was once tuned by feel to 0.8 for every model, which made Gemma flat.
-     * These are the publishers' numbers; change them only with a source.
+     * Google's numbers, except the temperature: theirs is 1.0, lowered on purpose for
+     * steadier facts (see Sampling.GEMMA). Change them only with a reason.
      */
     @Test
-    fun `gemma models sample exactly as Google recommends`() {
+    fun `gemma models sample as Google recommends, but cooler`() {
         Models.ALL.filter { it.id.startsWith("gemma-") }.forEach { spec ->
-            assertEquals("${spec.id} temperature", 1.0, spec.sampling.temperature, 0.0)
+            assertEquals("${spec.id} temperature", 0.6, spec.sampling.temperature, 0.0)
             assertEquals("${spec.id} top-k", 64, spec.sampling.topK)
             assertEquals("${spec.id} top-p", 0.95, spec.sampling.topP, 0.0)
         }

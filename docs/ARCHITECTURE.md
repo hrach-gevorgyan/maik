@@ -122,10 +122,10 @@ and the chat's status strip reports it.
 
 The two things maik controls about answer quality. Both live next to each other on
 purpose — see [MODELS.md](MODELS.md#how-answers-are-shaped) for the current values and
-the reasoning. In short: every model is sampled exactly as its publisher recommends,
-the standing instructions are three sentences, and honesty is asked for in words
-rather than bought by making the model timid. A fixed extra line asks for replies in
-the user's language, kept apart from the editable instructions so it cannot be lost.
+the reasoning. In short: sampling starts from the publisher's numbers with a lower
+temperature, and the standing instructions are a few sentences that ask for doubtful
+details to be left out. Fixed extra lines give today's date and ask for replies in
+the user's language, kept apart from the editable instructions so they cannot be lost.
 
 ## What is tested
 

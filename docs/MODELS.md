@@ -83,17 +83,18 @@ garbled replies of 1.4 and 1.5.
 Two things maik does control:
 
 - **The standing instructions**, `DEFAULT_SYSTEM_PROMPT`, handed over before every
-  conversation. Three sentences, on purpose: one fact the model cannot work out (it is
-  offline, so offering to look things up wastes a turn) and one instruction (answer
-  anyway, and say when unsure). An earlier version ran to ~300 tokens of rules in a
+  conversation. A few sentences, on purpose: answer directly, and leave out a doubtful
+  detail rather than guess it. It doesn't mention being offline, because the model made
+  excuses about that instead of answering. An earlier version ran to ~300 tokens of rules in a
   2048-token window, and a 2B model given that many prohibitions obeys them instead of
   answering. Editable in Settings; a prompt the user wrote is never replaced by an update.
-- **Sampling, per model, from its publisher.** Never one global guess — recommended
+  Today's date, the answer length and the reply language are added after it.
+- **Sampling, per model, starting from its publisher.** Never one global guess — recommended
   temperatures run from under 0.1 (Mistral) to 1.0 (Google, IBM).
 
   | Model | temperature | top-k | top-p | Source |
   |---|---|---|---|---|
-  | Gemma 4 E4B, E2B | 1.0 | 64 | 0.95 | Gemma 4 model card ("across all use cases") and `generation_config.json` |
+  | Gemma 4 E4B, E2B | 0.6 | 64 | 0.95 | Gemma 4 model card and `generation_config.json`, which say 1.0; lowered on purpose for steadier facts |
 
   The runtime exposes only temperature, top-k and top-p — no min-p, no repetition
   penalty — so recommendations that rely on those are adapted, and the table says how.

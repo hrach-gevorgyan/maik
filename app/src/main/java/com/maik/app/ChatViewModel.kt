@@ -22,6 +22,9 @@ import com.google.ai.edge.litertlm.SamplerConfig
 import com.google.ai.edge.litertlm.ThinkingConfig
 import com.maik.app.data.*
 import com.maik.app.engine.*
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -190,6 +193,9 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
     /** The runtime conversation holding the open chat's context between turns. */
     private var session: LmConversation? = null
     private var sessionOwner: String? = null
+
+    /** The date the open conversation was told, so one left open past midnight is rebuilt. */
+    private var sessionDay: LocalDate? = null
 
     private var job: Job? = null
 
@@ -1205,28 +1211,30 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
      * different chat, or once this one is close to filling the window.
      */
     private suspend fun sessionFor(convo: Conversation, model: ModelSpec): LmConversation {
+        val today = LocalDate.now()
         session?.let { existing ->
-            if (sessionOwner == convo.id && !overflowed(existing, model)) return existing
+            if (sessionOwner == convo.id && sessionDay == today && !overflowed(existing, model)) return existing
         }
         dropSession()
 
+        // Answer length is a standing instruction, not part of your message: a small
+        // model reads an added line as something to comment on. The date and language
+        // lines are kept apart from the editable instructions so your own cannot lose
+        // them: asked in Armenian or Spanish, a small model otherwise drifts back to
+        // English, and it has no other way to know what day it is.
+        val instructions = systemPrompt + "\n\n" +
+            text(if (shortAnswers) R.string.style_short_instruction else R.string.style_detailed_instruction) +
+            " " + text(R.string.style_language_instruction) +
+            " Today is " + today.format(DateTimeFormatter.ofPattern("EEEE, d MMMM yyyy", Locale.ENGLISH)) + "."
+
         val history = convo.messages.dropLast(1).filterNot { it.isError }
-        val recent = ContextBudget.recentTurns(history, model.contextTokens, systemPrompt)
+        val recent = ContextBudget.recentTurns(history, model.contextTokens, instructions)
         dropped = history.size - recent.size
 
         val fresh = withContext(NonCancellable) {
             LocalEngine.conversation(
             ConversationConfig(
-                // Answer length is a standing instruction, not part of your message: a
-                // small model reads an added line as something to comment on.
-                // The language line is kept apart from the editable instructions so a
-                // traveller's own prompt cannot lose it: asked in Armenian or Spanish,
-                // a small model otherwise drifts back to English.
-                systemInstruction = Contents.of(
-                    systemPrompt + "\n\n" +
-                        text(if (shortAnswers) R.string.style_short_instruction else R.string.style_detailed_instruction) +
-                        " " + text(R.string.style_language_instruction)
-                ),
+                systemInstruction = Contents.of(instructions),
                 initialMessages = recent.map {
                     if (it.fromUser) LmMessage.user(it.text) else LmMessage.model(it.text)
                 },
@@ -1234,7 +1242,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                 // cheapest answer is a shorter one. Long enough for a few paragraphs,
                 // short enough that a looping model gives up rather than cooking.
                 maxOutputToken = replyCap,
-                // Each model is sampled the way its publisher says to — see Sampling.
+                // Each model has its own sampling — see Sampling.
                 // The seed changes each turn, so Retry really differs.
                 samplerConfig = SamplerConfig(
                     topK = model.sampling.topK,
@@ -1248,6 +1256,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
         }
         session = fresh
         sessionOwner = convo.id
+        sessionDay = today
         return fresh
     }
 

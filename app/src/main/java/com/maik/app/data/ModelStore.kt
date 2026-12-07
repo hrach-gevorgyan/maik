@@ -57,7 +57,7 @@ data class ModelSpec(
     val heavy: Boolean = false,
     /** The bundle carries an image encoder, so photos can be part of a question. */
     val vision: Boolean = false,
-    /** How this model picks its words, as its publisher recommends. */
+    /** How this model picks its words. */
     val sampling: Sampling = Sampling.GEMMA,
     /**
      * Use the small drafter model inside the bundle to propose a few words ahead,
@@ -72,23 +72,24 @@ data class ModelSpec(
 }
 
 /**
- * Word-picking settings, per model, taken from whoever trained it.
+ * Word-picking settings, per model, starting from whoever trained it.
  *
  * One global setting cannot be right: publishers' recommended temperatures run from
  * under 0.1 (Mistral) to 1.0 (Google, IBM), and the two coherent strategies — high
  * temperature with no penalty, or low temperature with a repetition penalty — do not
- * mix. maik used to apply 0.8 to everything, which was Gemma's recipe turned down by
- * a fifth and read as flat. The runtime exposes only these three knobs (no min-p, no
+ * mix. The runtime exposes only these three knobs (no min-p, no
  * repetition penalty), so any model added later whose maker leans on a missing knob
  * gets an adapted setting with the reason written next to it.
  */
 data class Sampling(val temperature: Double, val topK: Int, val topP: Double) {
     companion object {
         /**
-         * Google's configuration for every Gemma 4 model, "across all use cases" in
-         * the model card's own words, and in each repo's generation_config.json.
+         * Google recommends 1.0 / 64 / 0.95 for every Gemma 4 model. maik keeps the
+         * last two and lowers the temperature on purpose: people ask it for facts, and
+         * at 1.0 it too often picks an unlikely name or date. Lower is not safer still:
+         * it only repeats the model's first guess, right or wrong.
          */
-        val GEMMA = Sampling(temperature = 1.0, topK = 64, topP = 0.95)
+        val GEMMA = Sampling(temperature = 0.6, topK = 64, topP = 0.95)
     }
 }
 
@@ -183,16 +184,17 @@ object Models {
  * Deliberately this short. The window is small and every token spent here is a token
  * the model cannot spend on the question or on remembering the chat — an earlier
  * version ran to three hundred, a sixth of the whole window, and a 2B model given
- * that many rules follows the rules instead of answering. One fact it cannot work out
- * for itself (there is no connection, so offering to look something up wastes a turn)
- * and one instruction (answer anyway, and say when you are unsure) is the whole job.
+ * that many rules follows the rules instead of answering.
+ *
+ * It doesn't mention being offline: told that, the model made excuses about it instead
+ * of answering. And it asks for a doubtful detail to be left out rather than for doubt
+ * to be announced, which a small model turns into refusing the whole question.
  */
 const val DEFAULT_SYSTEM_PROMPT =
-    "You are maik, a knowledgeable assistant running on the user's phone with no " +
-        "internet access.\n\n" +
-        "Answer the question directly, from what you know. You cannot look anything up, " +
-        "so never offer to — just give the best answer you have. If you are unsure, say " +
-        "so in a few words and answer anyway."
+    "You are maik, a knowledgeable assistant.\n\n" +
+        "Always answer directly, with the specific facts you know well. Leave out any " +
+        "date, name or number you are not sure of instead of guessing. If you do not " +
+        "know the answer at all, say so in one sentence."
 
 sealed interface Download {
     /** [verifying] is true while the finished file is checked, which takes a while. */
